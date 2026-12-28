@@ -54,7 +54,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
             for _ in 0..50 { let _ = apple.may_change_events() }
             say("permission check: ${(apple.now_ns() - from) / 50_000} us, on another thread, at most every two seconds while scrolling")
 
-            let panel = app.build_panel(a.read().delegate, "Counterscroll")
+            let panel = app.build_panel(a.read().delegate, "Counterscroll", "10.20.30")
             let quiet = a.read()
             let looks: [(str, app.State); 4] = [
                 ("on", app.State { guard: scroll.Guard { access: .Granted, wanted: true, held: true }, last: .Some(.Wheel), ..quiet })

@@ -98,6 +98,7 @@ Package {
             "dlsym",
             "enumCodeValue",
             "eventWithCGEvent:",
+            "fittingSize",
             "imageViewWithImage:",
             "imageWithSystemSymbolName:accessibilityDescription:",
             "indexOfSelectedItem",

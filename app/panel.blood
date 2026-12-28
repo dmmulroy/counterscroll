@@ -57,7 +57,7 @@ priv fn check(view: apple.Obj, target: apple.Obj, which: Setting, title: str, y:
     put(view, c, COLUMN, y, WIDTH - COLUMN - LEFT, 20.0)
 }
 
-pub fn build_panel(target: apple.Obj, name: str) -> Panel needs { apple.Core, apple.AppKit } {
+pub fn build_panel(target: apple.Obj, name: str, version: str) -> Panel needs { apple.Core, apple.AppKit } {
     // Titled and closable; NSBackingStoreBuffered.
     let window = apple.AppKit.window_with(apple.AppKit.alloc(apple.AppKit.window_class()), apple.rect(0.0, 0.0, WIDTH, HEIGHT), 1 | 2, 2, false)
     apple.AppKit.set_released_when_closed(window, false)
@@ -68,7 +68,14 @@ pub fn build_panel(target: apple.Obj, name: str) -> Panel needs { apple.Core, ap
     let picture = put(view, apple.AppKit.image_view(apple.AppKit.image_view_class(), apple.AppKit.app_icon(apple.application())), LEFT - 6.0, 9.0, 64.0, 64.0)
     let title = apple.AppKit.label(apple.AppKit.text_field_class(), apple.string(name))
     apple.AppKit.set_font(title, apple.AppKit.bold_font(apple.AppKit.font_class(), 15.0))
-    let _ = put(view, title, LEFT + 64.0, 20.0, 230.0, 20.0)
+    let title_width = apple.AppKit.fitting_size(title).width
+    let _ = put(view, title, LEFT + 64.0, 20.0, title_width, 20.0)
+    // Smaller, and lower by as much as puts both on one baseline.
+    let number = apple.AppKit.label(apple.AppKit.text_field_class(), apple.string(version))
+    apple.AppKit.set_font(number, apple.AppKit.system_font(apple.AppKit.font_class(), 11.0))
+    colour_secondary(number)
+    apple.AppKit.set_spoken_label(number, apple.string("Version $version"))
+    let _ = put(view, number, LEFT + 64.0 + title_width + 4.0, 24.0, 110.0, 15.0)
     let on = put(view, apple.AppKit.make(apple.AppKit.switch_class()), WIDTH - LEFT - 42.0, 19.0, 42.0, 24.0)
     apple.AppKit.set_tag(on, Setting.On.tag())
     apple.AppKit.set_target(on, target)
@@ -77,7 +84,7 @@ pub fn build_panel(target: apple.Obj, name: str) -> Panel needs { apple.Core, ap
     let status = put(view, apple.AppKit.label(apple.AppKit.text_field_class(), apple.string("")), LEFT + 64.0, 44.0, WIDTH - 2.0 * LEFT - 64.0, 18.0)
     let why = note(view, LEFT, 80.0, 58.0)
     // NSViewMinYMargin: these stay at the top when the window changes its height.
-    for top in [picture, title, on, status] { apple.AppKit.set_resizing(top, 8) }
+    for top in [picture, title, number, on, status] { apple.AppKit.set_resizing(top, 8) }
     let allow = apple.AppKit.button(apple.AppKit.button_class(), apple.string("Open System Settings"), target, apple.Core.selector(c"allow:"))
     apple.AppKit.set_bezel_color(allow, apple.blood_red())
     let _ = put(view, allow, LEFT - 6.0, 140.0, 180.0, 30.0)

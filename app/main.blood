@@ -75,7 +75,7 @@ pub fn on_open_settings(this: apple.Obj, cmd: apple.Sel, sender: apple.Obj) {
 priv fn open_panel(app: App) needs { Mac, std.Unsafe } {
     let s = app.read()
     let panel = s.panel ?? {
-        let made = build_panel(s.delegate, apple.app_name())
+        let made = build_panel(s.delegate, apple.app_name(), apple.app_version())
         apple.AppKit.center(made.window)
         made
     }
