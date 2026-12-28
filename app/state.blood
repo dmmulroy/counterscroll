@@ -14,6 +14,8 @@ pub struct State {
     /// Whether an answer about the permission is on its way, and when the last was asked for.
     pub asking: bool = false
     pub asked_ns: u64 = 0
+    /// Whether macOS may have an entry for this app by now: the owner pressed the button, or the list changed.
+    pub was_asked: bool = false
     /// macOS switched the tap off, and it goes on again once the permission is confirmed.
     pub switched_off: bool = false
     /// The device that scrolled last, for the settings window. Never written down.
@@ -33,8 +35,9 @@ pub struct State {
 }
 
 /// May the app change events? The answer is 0 for never asked, 1 for some apps only, 2 for yes, 3 for denied.
+/// `was_asked` is 1 once the owner has been asked, written on the main thread before the question goes out.
 @derive(Copy)
-@repr(C) pub struct Question { pub app: u64, pub answer: u64 }
+@repr(C) pub struct Question { pub app: u64, pub answer: u64, pub was_asked: u64 }
 
 pub fn question_at(address: u64) -> std.ffi.MutPtr<Question> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Question>(address) }
 
@@ -45,7 +48,7 @@ pub struct App { priv at: std.ffi.MutPtr<State> }
 pub fn App.new(state: State) -> App needs { apple.Core, std.Unsafe } {
     let at = std.ffi.MutPtr.from_raw<State>(apple.Core.allocate(1, std.mem.size_of<State>()))
     let question = apple.Core.allocate(1, std.mem.size_of<Question>())
-    question_at(question).write(Question { app: at.raw(), answer: 0 })
+    question_at(question).write(Question { app: at.raw(), answer: 0, was_asked: 0 })
     at.write(State { question, ..state })
     App { at }
 }
@@ -68,5 +71,6 @@ pub shareable extern service Callbacks {
     @c_symbol("app_setting_changed") fn setting_changed() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj) -> ()>;
     @c_symbol("app_open_settings") fn open_settings() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj) -> ()>;
     @c_symbol("app_allow") fn allow() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj) -> ()>;
+    @c_symbol("app_list_changed") fn list_changed() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, Option<apple.Obj>) -> ()>;
     @c_symbol("app_ticked") fn ticked() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, Option<apple.Obj>) -> ()>;
 }

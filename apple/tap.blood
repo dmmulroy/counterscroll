@@ -19,8 +19,8 @@ pub extern service Taps {
     priv fn add_source(run_loop: Obj, source: Obj, mode: Obj) = "CFRunLoopAddSource";
     @c_symbol("kCFRunLoopCommonModes") priv fn common_modes() -> std.ffi.Ptr<Obj>;
 
-    /// 0 is `kIOHIDRequestTypePostEvent`; answers 0 when granted, 1 when denied, 2 when never asked. Never asks the user, and asks macOS
-    /// afresh each time, unlike `CGPreflightPostEventAccess`, which remembers.
+    /// 0 is `kIOHIDRequestTypePostEvent`; answers 0 when granted, 1 when denied, 2 when never asked. Never asks
+    /// the user. macOS goes on giving a process the first answer it gave, so only that first one says anything.
     priv fn check_access(kind: u32) -> u32 = "IOHIDCheckAccess";
     /// Has macOS list the app and, where it still does so, ask the owner. `CGRequestPostEventAccess` would
     /// do that once for each process, and so not again after the owner removed an old entry.
@@ -64,6 +64,18 @@ pub fn Tap.is_on(t: Tap) -> bool needs { Taps } { Taps.is_enabled(t.port) }
 /// What the process may do, asked of macOS now. Takes a few milliseconds, so not on the main thread.
 /// Any thread.
 pub fn may_change_events() -> Permission needs { Taps } { match Taps.check_access(0) { 0 => .Granted, 1 => .Denied, _ => .Unasked } }
+
+/// Whether macOS lets this process change events at this moment, found out by asking for a tap and giving it
+/// back: WindowServer looks the permission up itself. The tap is for the null event, which is never sent. Do not
+/// call this before the owner was asked, because it makes macOS ask. Any thread.
+pub fn can_tap_now(callback: std.ffi.CFn<fn(u64, u32, Option<Event>, u64) -> Option<Event>>) -> bool needs { Taps, Core } {
+    // kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionDefault, only kCGEventNull.
+    let port = Taps.create_tap(1, 1, 0, 1, callback, 0) ?? return false
+    Taps.enable(port, false)
+    Taps.invalidate(port)
+    Core.release(port)
+    true
+}
 
 /// May wait for macOS, so not on the main thread. Any thread.
 pub fn ask_to_change_events() needs { Taps } { let _ = Taps.request(0) }

@@ -8,6 +8,6 @@ Package {
         Dep { name: "apple", source: .Path { path: "../apple" }, allow_ffi: true }
     ]
     ffi: Ffi {
-        symbols: ["app_scrolled", "app_ask_access", "app_request_access", "app_access_known", "app_launched", "app_reopened", "app_setting_changed", "app_open_settings", "app_allow", "app_ticked"]
+        symbols: ["app_scrolled", "app_ask_access", "app_request_access", "app_access_known", "app_launched", "app_reopened", "app_setting_changed", "app_open_settings", "app_allow", "app_ticked", "app_list_changed"]
     }
 }

@@ -34,10 +34,15 @@ is the same for every app. Two choices matter:
 Not known: whether 27.3 grants an app that asks for `PostEvent` only that, or everything on the sheet. Assume everything.
 Nothing here was tried on 27.3.
 
-## When the permission is taken away
+## When the permission is given or taken away
 
-WindowServer is [reported](https://github.com/vorssaint/vorssaint-utils/pull/5128) to go on sending events to a tap whose
-permission is gone and to drop what comes back, so that nothing scrolls. `CGPreflightPostEventAccess` remembers its first
-answer and would not notice. The app therefore asks `IOHIDCheckAccess`, which asks macOS each time: when macOS announces a
-change, at most once a second while someone scrolls, and every 30 s. `scroll/guard.blood` holds the rule "no permission, no tap",
-and a test proves it for every state it can reach.
+macOS gives a running process its first answer again and again: `CGPreflightPostEventAccess` and `IOHIDCheckAccess` both went
+on saying no on macOS 26.7.3 after the permission had been granted, until the app was restarted. Version 0.1.0 relied on the
+second one and got this wrong.
+
+That matters most when the permission goes. WindowServer is [reported](https://github.com/vorssaint/vorssaint-utils/pull/5128)
+to go on sending events to a tap whose permission is gone and to drop what comes back, so that nothing scrolls. So the app
+asks for a throwaway tap instead, which WindowServer grants or refuses by looking the permission up itself. It does so when
+macOS announces a change, at most every two seconds while someone scrolls, every two seconds while it waits for the
+permission, and every 30 s otherwise. `scroll/guard.blood` holds the rule "no permission, no tap", and a test proves it for
+every state it can reach. Quitting the app always gives scrolling back to macOS.

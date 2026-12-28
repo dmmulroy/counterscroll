@@ -34,6 +34,7 @@ scripts/build-app.sh
   stays on for the old build, and the new one is refused. Before `scripts/build-app.sh`, tell the owner that the entry
   must be removed with − and allowed again, even if no tap was ever held: an entry may exist all the same.
 - Never hold a tap without the permission: nothing on the Mac would scroll. Every change goes through `Guard.hear`.
+- Never trust `IOHIDCheckAccess` after its first answer: macOS repeats it for the life of the process. Ask `can_tap_now`.
 - The callback allocates nothing and waits for nothing. macOS may call it without an event.
 - In a `CGEvent`, write the line delta first: macOS recomputes the other two from it.
 - No network, no keyboard events, no posted events, nothing recorded.

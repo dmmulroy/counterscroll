@@ -44,9 +44,15 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
             apple.Events.set_integer(wheel, apple.SOURCE_PID, 0)
             say("event reads as hardware: ${apple.Events.integer(wheel, apple.SOURCE_PID) == 0}")
             time_callback(a, wheel)
+            // The throwaway tap hears nothing. Only where this terminal has an answer already, or macOS would ask.
+            if apple.may_change_events() != .Unasked {
+                let start = apple.now_ns()
+                let can = apple.can_tap_now(app.Callbacks.scrolled())
+                say("throwaway tap: allowed $can, first answer granted ${apple.may_change_events() == .Granted}, ${(apple.now_ns() - start) / 1000} us")
+            }
             let from = apple.now_ns()
             for _ in 0..50 { let _ = apple.may_change_events() }
-            say("permission check: ${(apple.now_ns() - from) / 50_000} us, on another thread, at most once a second while scrolling")
+            say("permission check: ${(apple.now_ns() - from) / 50_000} us, on another thread, at most every two seconds while scrolling")
 
             let panel = app.build_panel(a.read().delegate, "Counterscroll")
             let quiet = a.read()
