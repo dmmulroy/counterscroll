@@ -42,6 +42,8 @@ pub extern service AppKit {
     @objc("run") fn run(app: Obj);
     @objc("activateIgnoringOtherApps:") fn activate(app: Obj, ignoring: bool);
     @objc("mainBundle") priv fn main_bundle(cls: Obj) -> Obj;
+    @objc("terminate:") fn terminate(app: Obj, sender: Option<Obj>);
+    @objc("bundleURL") priv fn bundle_url(bundle: Obj) -> Obj;
     @objc("bundlePath") priv fn bundle_path(bundle: Obj) -> Obj;
     @objc("objectForInfoDictionaryKey:") priv fn info(bundle: Obj, key: Obj) -> Option<Obj>;
     @objc("sharedAppleEventManager") priv fn event_manager(cls: Obj) -> Obj;
@@ -118,6 +120,8 @@ pub extern service AppKit {
     @objc("setVolatileDomain:forName:") priv fn set_volatile(defaults: Obj, values: Obj, name: Obj);
     @objc("integerForKey:") fn stored_integer(defaults: Obj, key: Obj) -> i64;
     @objc("setInteger:forKey:") fn store_integer(defaults: Obj, value: i64, key: Obj);
+    @objc("removeObjectForKey:") fn forget(defaults: Obj, key: Obj);
+    @objc("synchronize") fn write_down(defaults: Obj) -> bool;
     @objc("scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:") fn timer(cls: Obj, seconds: f64, target: Obj, action: Sel, info: Option<Obj>, repeats: bool) -> Obj;
     @objc("setTolerance:") fn set_tolerance(timer: Obj, seconds: f64);
     @objc("invalidate") fn stop_timer(timer: Obj);
@@ -126,6 +130,10 @@ pub extern service AppKit {
     @objc("sharedWorkspace") priv fn workspace(cls: Obj) -> Obj;
     @objc("URLWithString:") priv fn url(cls: Obj, text: Obj) -> Option<Obj>;
     @objc("openURL:") priv fn open(workspace: Obj, url: Obj) -> bool;
+    @objc("dictionary") priv fn no_options(cls: Obj) -> Obj;
+    /// Deprecated for a call that answers in a block on another thread. This one answers here, so the app knows at
+    /// once whether it may quit.
+    @objc("launchApplicationAtURL:options:configuration:error:") priv fn launch(workspace: Obj, url: Obj, options: u64, configuration: Obj, mut error: ErrorSlot) -> Option<Obj>;
 
     // SMAppService: the app itself as a login item
     @objc("mainAppService") fn login_item(cls: Obj) -> Obj;
@@ -153,6 +161,14 @@ pub fn opened_at_login() -> bool needs { AppKit } {
 
 pub fn open_url(text: str) needs { AppKit, Core } {
     if AppKit.url(AppKit.url_class(), string(text)) is .Some(u) { let _ = AppKit.open(AppKit.workspace(AppKit.workspace_class()), u) }
+}
+
+/// Starts another copy of this app next to the running one. False if macOS would not.
+pub fn start_another_copy() -> bool needs { AppKit } {
+    let slot = ErrorSlot.empty()
+    let url = AppKit.bundle_url(AppKit.main_bundle(AppKit.bundle_class()))
+    // NSWorkspaceLaunchNewInstance.
+    AppKit.launch(AppKit.workspace(AppKit.workspace_class()), url, 0x0008_0000, AppKit.no_options(AppKit.dictionary_class()), mut slot) is .Some(_)
 }
 
 /// Blood's red, #dc1f3a.

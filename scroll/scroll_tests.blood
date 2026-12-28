@@ -96,6 +96,11 @@ test "in every state the guard can reach, the tap is held exactly when it is wan
     assert space.states_len() == 8
 }
 
+test "the app asks from where it is only while macOS knows nothing of it" {
+    assert !Guard {}.must_restart_to_ask()
+    for a in [Access.Denied, Access.SomeApps, Access.Granted] { assert Guard {}.hear(.Access(a)).0.must_restart_to_ask() }
+}
+
 test "a tap macOS switched off is switched on again, or let go if the permission went" {
     let held = Guard { access: .Granted, wanted: true, held: true }
     assert held.hear(.SwitchedOff).1 == .SwitchOn

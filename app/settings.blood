@@ -80,6 +80,24 @@ pub fn save(state: State) needs { apple.Core, apple.AppKit } {
     for which in SETTINGS { apple.AppKit.store_integer(defaults, state.get(which), apple.string(which.key())) }
 }
 
+/// Not a setting: left by a copy of the app that quit so that the next one asks for the permission.
+priv const ASK_ON_LAUNCH: str = "askOnLaunch"
+
+pub fn leave_request() needs { apple.Core, apple.AppKit } {
+    let defaults = apple.AppKit.defaults(apple.AppKit.defaults_class())
+    apple.AppKit.store_integer(defaults, 1, apple.string(ASK_ON_LAUNCH))
+    let _ = apple.AppKit.write_down(defaults)
+}
+
+/// Whether there was a request. It is gone afterwards.
+pub fn take_request() -> bool needs { apple.Core, apple.AppKit } {
+    let defaults = apple.AppKit.defaults(apple.AppKit.defaults_class())
+    let key = apple.string(ASK_ON_LAUNCH)
+    let found = apple.AppKit.stored_integer(defaults, key) != 0
+    if found { apple.AppKit.forget(defaults, key) }
+    found
+}
+
 /// `SMAppServiceStatus`.
 priv const LOGIN_ENABLED: i64 = 1
 priv const LOGIN_NEEDS_APPROVAL: i64 = 2

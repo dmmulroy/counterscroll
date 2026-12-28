@@ -55,6 +55,7 @@ pub fn on_launched(this: apple.Obj, cmd: apple.Sel, note: apple.Obj) {
             ask(app)
             // At login the app keeps quiet. Opened by hand, it shows itself, icon or no icon.
             if s.first_run || !apple.opened_at_login() { open_panel(app) } else { let _ = apply_login(s.login_wanted) }
+            if take_request() { ask_owner(app) }
         }
     }
 }
@@ -109,14 +110,27 @@ pub fn on_setting_changed(this: apple.Obj, cmd: apple.Sel, sender: apple.Obj) {
 }
 
 /// Asks macOS to list the app, then opens the page where the owner decides.
+priv fn ask_owner(app: App) needs { Mac, std.Unsafe } {
+    app.write(State { was_asked: true, ..app.read() })
+    apple.Core.async(apple.Core.global_queue(0, 0), std.ffi.MutPtr.from_raw<u8>(app.address()), Callbacks.request_access())
+    apple.open_url("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
+}
+
+/// The button. No tap is held while it shows, so a new copy of the app can take over without a scroll lost.
 @c_fn("app_allow")
 pub fn on_allow(this: apple.Obj, cmd: apple.Sel, sender: apple.Obj) {
     provide { std.Unsafe } {
         provide { Mac } {
             let app = app_of(this)
-            app.write(State { was_asked: true, ..app.read() })
-            apple.Core.async(apple.Core.global_queue(0, 0), std.ffi.MutPtr.from_raw<u8>(app.address()), Callbacks.request_access())
-            apple.open_url("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
+            if app.read().guard.must_restart_to_ask() {
+                leave_request()
+                if apple.start_another_copy() {
+                    apple.AppKit.terminate(apple.application(), .None)
+                    return
+                }
+                let _ = take_request()
+            }
+            ask_owner(app)
         }
     }
 }

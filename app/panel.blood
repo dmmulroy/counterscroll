@@ -117,7 +117,7 @@ pub fn explain(s: State) -> (str, str) {
     match s.guard.access {
         .Granted => (if s.guard.held { "✓ Permission granted. Everything is set." } else { "macOS refused. Trying again." }, "")
         .Missing => ("Needs your permission.", "To turn the wheel around, the app changes scroll events on their way to other apps. The permission macOS offers for that covers more than the app uses: it listens for scroll events only, never keys, and cannot reach the network.")
-        .Denied => ("Not allowed yet.", "Click the button and switch the app on. Is its switch already on? Then it belongs to an older build, as macOS allows one exact build: select the app, click −, then click the button again and switch it on.")
+        .Denied => ("Not allowed yet.", "Click the button and switch the app on. Is its switch already on? Then it belongs to an older version: select the app, click −, then click the button again and switch it on.")
         .SomeApps => ("Allowed for some apps only, which is not enough.", "A wheel event belongs to no app until it arrives, so macOS sends this app none. Remove it from the list in System Settings, add it again, and choose Override System Protections.")
     }
 }

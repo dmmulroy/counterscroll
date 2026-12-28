@@ -46,3 +46,8 @@ asks for a throwaway tap instead, which WindowServer grants or refuses by lookin
 macOS announces a change, at most every two seconds while someone scrolls, every two seconds while it waits for the
 permission, and every 30 s otherwise. `scroll/guard.blood` holds the rule "no permission, no tap", and a test proves it for
 every state it can reach. Quitting the app always gives scrolling back to macOS.
+
+The same first answer decides whether a process can ask. On macOS 26.7.3 `IOHIDRequestAccess` sends nothing once the process
+has been told no, so after the owner removed an old entry, the button in version 0.2.0 made no new one until the app was
+opened again. Since 0.2.1 the button starts a new copy of the app, which asks, and the old copy quits. It does so whenever macOS
+has an entry for the app or had one (`Guard.must_restart_to_ask`). If the copy does not start, the app asks from where it is.

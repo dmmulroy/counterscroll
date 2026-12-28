@@ -51,7 +51,8 @@ It needs a permission that covers far more than it uses: see [docs/permission.md
 
 - It listens for scroll events only. It has no code that reads keys, posts events or opens a connection.
 - It runs in Apple's App Sandbox without the network entitlement, so macOS refuses it the network too.
-- It writes nothing down but its eight settings.
+- It writes nothing down but its eight settings and, for the moment it takes to restart itself, that it should ask for
+  the permission.
 - Without the permission it holds no event tap, and scrolling is macOS's own. The same goes for when it
   quits or crashes, because macOS removes a tap along with its process.
 

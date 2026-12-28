@@ -37,6 +37,10 @@ pub enum News {
 @derive(Copy, Eq, Hash, Show)
 pub enum Order { Nothing, Hold, SwitchOn, LetGo }
 
+/// Whether only a new process can ask macOS for the permission. Once macOS has told a process that there is an
+/// entry, whatever it says, asking again from there does nothing, even after the owner removed that entry.
+pub fn Guard.must_restart_to_ask(g: Guard) -> bool { g.access != .Missing }
+
 /// The next state, and what to do to get there. After `SwitchedOff` the caller has just asked for the
 /// permission again and passed the answer in as `Access` first.
 pub fn Guard.hear(g: Guard, news: News) -> (Guard, Order) {
