@@ -1,0 +1,253 @@
+/// Draws the icon as an `.icns` file: `icon.main OUT.icns`.
+///
+/// A mouse in glossy red pixels whose scroll wheel is Blood's drop, after the pixel drops on
+/// blood-lang.org. Large sizes are shaded by rule (`shaded`); small ones are drawn by hand (`HAND`).
+/// The file's layout comes from another app in Blood by the same author.
+namespace icon
+
+/// Colours are 0xRRGGBB. The body, from dark to light; the fifth is Blood's own red.
+priv const RAMP: [u32; 7] = [0x430b18, 0x651020, 0x8e1428, 0xb51931, 0xdc1f3a, 0xf0304a, 0xff4b62]
+priv const BLACK: u32 = 0x0c0c0c
+priv const CREAM: u32 = 0xfff3ec
+priv const PINK: u32 = 0xff93ae
+priv const ROSE: u32 = 0xff6e86
+/// No pixel: the tile shows.
+priv const NONE: u32 = 0xffffffff
+
+/// The icon at 32 by 32, from its 9th column and 7th row on. Digits are `RAMP` from 1, `k` is a gap, `D` and
+/// `d` are the drop, `C`, `P` and `p` the shine.
+priv const HAND: [str; 20] = [
+    "....455k432....",
+    "..45666k43322..",
+    ".456665k433221.",
+    ".45666kDk43322.",
+    "456666kDk433222",
+    "45666kDDDk33222",
+    "45666kCDdk33222",
+    "4566kDCDddk3222",
+    "4566kDDDddk3222",
+    "45666kDDdk33222",
+    "556666kkk433222",
+    "kk56666554332kk",
+    "55kkk65544kkk22",
+    "456pPkkkkk43322",
+    "45PCCP655443212",
+    "45pCCp554433212",
+    "344pp5544332112",
+    ".3344443322112.",
+    "..22333322112..",
+    "....2222222....",
+]
+
+priv fn hand_colour(letter: u8) -> u32 {
+    if letter >= '1' && letter <= '7' { return RAMP[(letter - '1').to_u64()] }
+    match letter {
+        'D' => 0xff5a70
+        'd' => RAMP[4]
+        'C' => CREAM
+        'P' => PINK
+        'p' => ROSE
+        _ => NONE
+    }
+}
+
+/// The large drawing is `CELLS` by `CELLS` pixels of `CELL` units in a canvas of 1024.
+priv const CELLS: u64 = 41
+priv const CELL: f64 = 20.0
+priv const HALF_W: f64 = 226.0
+priv const HALF_H: f64 = 334.0
+
+/// The drop, row by row from its tip, as half widths, and the row its tip is in.
+priv const DROP: [i64; 11] = [0, 0, 1, 1, 2, 2, 3, 3, 3, 2, 1]
+priv const DROP_TOP: i64 = 0 - 12
+
+/// An ordered dither, 4 by 4.
+priv const DITHER: [f64; 16] = [0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0]
+
+priv fn clamp(x: f64, low: f64, high: f64) -> f64 { std.num.min(std.num.max(x, low), high) }
+
+/// Half the mouse's width at a height; its back is a little broader than its front.
+priv fn half_width(y: f64) -> f64 { HALF_W * (1.0 + 0.07 * y / HALF_H) }
+
+priv fn is_mouse(col: i64, row: i64) -> bool {
+    let (x, y) = (col.to_f64() * CELL, row.to_f64() * CELL)
+    let r = ((x.abs() / half_width(y)).pow(2.5) + (y.abs() / HALF_H).pow(2.5)).pow(0.4)
+    r * HALF_W - HALF_W < 1.0
+}
+
+priv fn is_drop(col: i64, row: i64) -> bool {
+    let at = row - DROP_TOP
+    at >= 0 && at < DROP.len().to_i64() && col.abs() <= DROP[at.to_u64()]
+}
+
+priv fn is_near_drop(col: i64, row: i64) -> bool {
+    for a in 0..3i64 { for b in 0..3i64 { if is_drop(col + a - 1, row + b - 1) { return true } } }
+    false
+}
+
+/// The row of the line between the buttons and the palm rest, which curves up to the sides.
+priv fn seam(col: i64) -> i64 {
+    2 - std.f64.round(3.0 * std.num.min(1.0, col.abs().to_f64() * CELL / HALF_W).pow(1.7)).to_i64()
+}
+
+/// The colour of one large pixel, counted from the middle.
+priv fn shaded(col: i64, row: i64) -> u32 {
+    if !is_mouse(col, row) { return NONE }
+    if is_drop(col, row) {
+        let at = row - DROP_TOP
+        let half = DROP[at.to_u64()]
+        if (at == 6 || at == 7) && col == 1 - half { return CREAM }
+        return if col.to_f64() / (half.to_f64() + 0.6) < 0.35 { 0xff4258 } else { RAMP[4] }
+    }
+    if is_near_drop(col, row) || (col == 0 && row < DROP_TOP) || row == seam(col) { return NONE }
+    let (x, y) = (col.to_f64() * CELL, row.to_f64() * CELL)
+    let dither = DITHER[((row + 20) % 4 * 4 + (col + 20) % 4).to_u64()] / 15.0 - 0.5
+    // The surface leans away from the middle; the light comes from the upper left.
+    let nx = clamp(x / half_width(y), 0.0 - 1.0, 1.0)
+    let ny = clamp(y / HALF_H, 0.0 - 1.0, 1.0)
+    let nz = std.num.max(0.0, 1.0 - nx * nx - ny * ny).sqrt()
+    let light = std.num.max(0.0, 0.79 * nz - 0.46 * nx - 0.40 * ny)
+    if row == seam(col) + 1 { light += 0.13 }
+    if row == seam(col) - 1 { light -= 0.10 }
+    if row < DROP_TOP - 1 && col.abs() == 1 { light += if col > 0 { 0.08 } else { 0.0 - 0.08 } }
+    let level = (light * 0.98 - 0.08) * 6.6 + dither * 1.05
+    // A thin light around the dark side keeps the mouse apart from the tile.
+    let is_edge = !(is_mouse(col + 1, row) && is_mouse(col, row + 1))
+    if is_edge && x > 0.0 - HALF_W * 0.2 { level = std.num.max(level, 2.2) }
+    if row > seam(col) + 1 {
+        let (dx, dy) = ((x + 0.50 * HALF_W) / (0.344 * HALF_W), (y - 0.30 * HALF_H) / (0.46 * HALF_W))
+        let shine = 1.0 - (dx * dx + dy * dy).sqrt()
+        if shine > 0.0 {
+            let q = shine + dither * 0.34
+            if q > 0.56 { return CREAM }
+            if q > 0.26 { return PINK }
+            if q > 0.08 { return ROSE }
+        }
+    }
+    RAMP[std.f64.round(clamp(level, 0.0, 6.0)).to_u64()]
+}
+
+/// Whether a point of the 1024 canvas is on the tile: Apple's rounded square of 824.
+priv fn is_tile(x: f64, y: f64) -> bool {
+    let corner: f64 = 185.0
+    let qx = std.num.max((x - 512.0).abs() - (412.0 - corner), 0.0)
+    let qy = std.num.max((y - 512.0).abs() - (412.0 - corner), 0.0)
+    qx * qx + qy * qy <= corner * corner
+}
+
+/// All pixels of the large drawing, row by row.
+priv fn large_cells() -> Vec<u32> {
+    let cells = Vec.with_capacity<u32>(CELLS * CELLS)
+    let half = (CELLS / 2).to_i64()
+    for row in 0..CELLS { for col in 0..CELLS { cells.push(shaded(col.to_i64() - half, row.to_i64() - half)) } }
+    cells
+}
+
+priv fn large_at(cells: [u32], x: f64, y: f64) -> u32 {
+    let from = 512.0 - CELL / 2.0 - (CELLS / 2).to_f64() * CELL
+    let (i, j) = ((x - from) / CELL, (y - from) / CELL)
+    if i < 0.0 || j < 0.0 || i >= CELLS.to_f64() || j >= CELLS.to_f64() { return NONE }
+    // Two units of each cell are the gap to the next.
+    if (i - i.floor()) * CELL >= 18.0 || (j - j.floor()) * CELL >= 18.0 { return NONE }
+    cells[j.to_u64() * CELLS + i.to_u64()]
+}
+
+priv fn hand_at(x: f64, y: f64) -> u32 {
+    let (i, j) = ((x / 32.0).to_u64(), (y / 32.0).to_u64())
+    if i < 8 || i >= 23 || j < 6 || j >= 26 { return NONE }
+    hand_colour(HAND[j - 6].byte(i - 8))
+}
+
+priv fn channel(colour: u32, which: u64) -> f64 { ((colour >> (16 - 8 * which.to_u32())) & 255).to_f64() }
+
+/// `size` by `size` RGBA pixels, each the mean of 64 samples.
+pub fn draw(size: u64) -> Vec<u8> {
+    let px = Vec.filled<u8>(size * size * 4, 0)
+    let unit = 1024.0 / size.to_f64()
+    let cells = large_cells()
+    for j in 0..size {
+        for i in 0..size {
+            let sum: [f64; 3] = [0.0, 0.0, 0.0]
+            let cover: f64 = 0.0
+            for k in 0..64u64 {
+                let x = (i.to_f64() + ((k % 8).to_f64() + 0.5) / 8.0) * unit
+                let y = (j.to_f64() + ((k / 8).to_f64() + 0.5) / 8.0) * unit
+                if !is_tile(x, y) { continue }
+                cover += 1.0
+                let found = if size <= 64 { hand_at(x, y) } else { large_at(cells, x, y) }
+                let colour = if found == NONE { BLACK } else { found }
+                for c in 0..3u64 { sum[c] += channel(colour, c) }
+            }
+            if cover == 0.0 { continue }
+            let at = (j * size + i) * 4
+            for c in 0..3u64 { px[at + c] = std.f64.round(sum[c] / cover).to_u8() }
+            px[at + 3] = std.f64.round(cover / 64.0 * 255.0).to_u8()
+        }
+    }
+    px
+}
+
+/// An icon file is a list of PNGs, each behind a four-letter type and a big-endian length. The kinds for 16
+/// and 32 pixels on old displays (`icp4`, `icp5`) are left out: macOS 26 reads PNGs in them as noise.
+pub fn icns() -> std.bytes.Bytes fails { image.Error } {
+    let kinds: [(str, u64); 8] = [
+        ("ic11", 32), ("ic12", 64), ("ic07", 128), ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512), ("ic10", 1024)
+    ]
+    let body = std.bytes.Bytes.new()
+    for kind in kinds {
+        let picture = image.png_encode(image.Image { w: kind.1.to_u32(), h: kind.1.to_u32(), pixels: draw(kind.1) })?
+        body.push_str(kind.0)
+        body.push_u32_be((picture.len() + 8).to_u32())
+        body.push_bytes(picture)
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_str("icns")
+    out.push_u32_be((body.len() + 8).to_u32())
+    out.push_bytes(body)
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } {
+    let args = std.os.args()
+    if args.len() != 1 {
+        std.sys.Stdio.eprintln("usage: icon OUT.icns")
+        return 2
+    }
+    try {
+        std.sys.Fs.write(args[0], icns()?.into_vec())?
+        0
+    } catch {
+        e => {
+            let _ = e
+            std.sys.Stdio.eprintln("could not write ${args[0]}")
+            1
+        }
+    }
+}
+
+priv fn colour_of(px: Vec<u8>, size: u64, x: u64, y: u64) -> u32 {
+    let at = (y * size + x) * 4
+    (px[at].to_u32() << 16) | (px[at + 1].to_u32() << 8) | px[at + 2].to_u32()
+}
+
+test "at 32 pixels every hand-drawn pixel is one pixel of the icon" {
+    let px = draw(32)
+    let wrong: u64 = 0
+    for j in 0..20u64 {
+        assert HAND[j].len() == 15
+        for i in 0..15u64 {
+            let want = hand_colour(HAND[j].byte(i))
+            if colour_of(px, 32, 8 + i, 6 + j) != (if want == NONE { BLACK } else { want }) { wrong += 1 }
+        }
+    }
+    assert wrong == 0
+    assert px[3] == 0
+}
+
+test "the large drop is symmetrical, and the mouse has a gap all around it" {
+    for row in 0..11i64 {
+        for col in 0..8i64 { assert is_drop(col, DROP_TOP + row) == is_drop(0 - col, DROP_TOP + row) }
+    }
+    assert shaded(0, DROP_TOP - 1) == NONE && shaded(4, DROP_TOP + 7) == NONE && shaded(0, DROP_TOP + 11) == NONE
+    assert shaded(5, DROP_TOP + 7) != NONE && shaded(0 - 20, 0) == NONE
+}

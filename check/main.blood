@@ -1,0 +1,95 @@
+/// Measures the app and draws its window, on a Mac someone is using: it posts no events, makes no tap,
+/// shows no window and asks for nothing. `check.main FOLDER SECONDS [ICON]`
+namespace check
+
+/// The callback as macOS calls it: through its address.
+pub extern service Call { @indirect priv fn scrolled(callback: u64, proxy: u64, kind: u32, event: Option<apple.Event>, info: u64) -> Option<apple.Event>; }
+
+priv const ROUNDS: u64 = 200_000
+
+priv fn say(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) }
+
+/// Nanoseconds for each call of the tap's callback, read from macOS's clock around single calls.
+priv fn time_callback(a: app.App, event: apple.Event) needs { Call, app.Mac, std.Unsafe, std.sys.Stdio } {
+    let callback = app.Callbacks.scrolled().raw()
+    let times = Vec.with_capacity<u64>(ROUNDS)
+    for _ in 0..ROUNDS {
+        a.write(app.State { asked_ns: apple.now_ns(), ..a.read() })
+        let from = apple.now_ns()
+        let _ = Call.scrolled(callback, 0, apple.SCROLL_WHEEL, .Some(event), a.address())
+        times.push(apple.now_ns() - from)
+    }
+    times.sort()
+    say("callback, $ROUNDS calls: median ${times[ROUNDS / 2]} ns, 99% ${times[ROUNDS / 100 * 99]} ns, 99.9% ${times[ROUNDS / 1000 * 999]} ns, worst ${times[ROUNDS - 1]} ns")
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
+    let args = std.os.args()
+    if args.len() < 2 || args.len() > 3 {
+        say("usage: check FOLDER SECONDS [ICON]")
+        return 2
+    }
+    let seconds = std.num.parse_u64(args[1]) ?? 10
+    provide { std.Unsafe } {
+        provide { app.Mac, apple.Pictures, Call } {
+            let pool = apple.Core.pool_push()
+            apple.use_red_accent()
+            // NSApplicationActivationPolicyProhibited: it cannot come to the front.
+            let _ = apple.AppKit.set_activation_policy(apple.application(), 2)
+            let a = app.new_app()
+            if args.len() == 3 { apple.set_app_icon(args[2]) }
+            say("accent is red: ${apple.accent_is_red()}")
+
+            let wheel = apple.Events.scroll(.None, apple.UNIT_LINE, 2, 5, 0, 0) ?? return 1
+            apple.Events.set_integer(wheel, apple.SOURCE_PID, 0)
+            say("event reads as hardware: ${apple.Events.integer(wheel, apple.SOURCE_PID) == 0}")
+            time_callback(a, wheel)
+            let from = apple.now_ns()
+            for _ in 0..50 { let _ = apple.may_change_events() }
+            say("permission check: ${(apple.now_ns() - from) / 50_000} us, on another thread, at most once a second while scrolling")
+
+            let panel = app.build_panel(a.read().delegate, "Counterscroll")
+            let quiet = a.read()
+            let looks: [(str, app.State); 4] = [
+                ("on", app.State { guard: scroll.Guard { access: .Granted, wanted: true, held: true }, last: .Some(.Wheel), ..quiet })
+                ("missing", app.State { guard: scroll.Guard { access: .Missing, wanted: true }, ..quiet })
+                ("denied", app.State { guard: scroll.Guard { access: .Denied, wanted: true }, ..quiet })
+                ("some-apps", app.State { guard: scroll.Guard { access: .SomeApps, wanted: true }, ..quiet })
+            ]
+            for look in looks {
+                panel.show(look.1)
+                for dark in [false, true] {
+                    let path = "${args[0]}/${look.0}-${if dark { "dark" } else { "light" }}.png"
+                    say("$path ${if apple.picture(panel.window, dark, path) { "drawn" } else { "FAILED" }}")
+                }
+            }
+
+            // Every control but the switch, clicked as code; the switch stays off, so no tap can follow.
+            a.write(app.State { saves: false, settings: scroll.Settings { on: false }, ..a.read() })
+            let view = apple.AppKit.content_view(panel.window)
+            for which in app.SETTINGS {
+                if which == .On || which == .Step || which == .Icon || which == .Login { continue }
+                let before = a.read().get(which)
+                if apple.Pictures.with_tag(view, which.tag()) is .Some(control) { apple.Pictures.click(control, .None) }
+                say("click ${which.key()}: $before -> ${a.read().get(which)}")
+            }
+            // What macOS sends when it switches a tap off, with no event. The answer must come back and do no harm.
+            for kind in [apple.TAP_SLOW, apple.TAP_STOPPED_BY_USER] {
+                let back = Call.scrolled(app.Callbacks.scrolled().raw(), 0, kind, .None, a.address())
+                let noticed = a.read().switched_off
+                apple.run_for(0.3)
+                say("switched off: noticed $noticed, nothing returned ${back is .None}, answered ${!a.read().asking}, tap held ${a.read().guard.held}")
+            }
+            say("menu bar menu: ${apple.Pictures.menu_length(app.icon_menu(a.read()))} items")
+
+            // Off, so that the guard can never want a tap whatever this process is allowed.
+            a.write(app.State { settings: scroll.Settings { on: false }, ..a.read() })
+            apple.Core.pool_pop(pool)
+            apple.run_for(1.0)
+            let cpu = apple.cpu_ns()
+            apple.run_for(seconds.to_f64())
+            say("idle for $seconds s: ${(apple.cpu_ns() - cpu) / 1000} us of CPU")
+        }
+    }
+    0
+}

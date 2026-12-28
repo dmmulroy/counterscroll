@@ -1,0 +1,94 @@
+/// Objective-C handles, strings, classes made at run time, and work on other queues.
+///
+/// Adapted from the bindings of another Mac app in Blood by the same author. Handles are plain addresses; whoever
+/// creates an object with `new`, `alloc` or a `Create` function owns it.
+namespace apple
+
+@derive(Copy, Eq)
+@repr(transparent) pub struct Obj { priv raw: u64 }
+@derive(Copy, Eq)
+@repr(transparent) pub struct Sel { priv raw: u64 }
+
+@derive(Copy)
+@repr(C) pub struct Point { pub x: f64, pub y: f64 }
+@derive(Copy)
+@repr(C) pub struct Size { pub width: f64, pub height: f64 }
+@derive(Copy)
+@repr(C) pub struct Rect { pub origin: Point, pub size: Size }
+@derive(Copy)
+@repr(C) pub struct Word { pub value: u64 }
+/// Storage for an `NSError **`.
+@derive(Copy)
+@repr(C) pub struct ErrorSlot { priv raw: u64 }
+
+pub fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect { Rect { origin: Point { x, y }, size: Size { width, height } } }
+pub fn ErrorSlot.empty() -> ErrorSlot { ErrorSlot { raw: 0 } }
+pub fn ErrorSlot.id(e: ErrorSlot) -> Option<Obj> { if e.raw == 0 { .None } else { .Some(Obj { raw: e.raw }) } }
+
+priv const UTF8: u32 = 0x0800_0100
+
+pub extern service Core {
+    fn pool_push() -> u64 = "objc_autoreleasePoolPush";
+    fn pool_pop(pool: u64) = "objc_autoreleasePoolPop";
+    fn release(o: Obj) = "CFRelease";
+    fn retain(o: Obj) -> Obj = "CFRetain";
+    fn equal(a: Obj, b: Obj) -> bool = "CFEqual";
+    priv fn string_with(alloc: Option<Obj>, bytes: [u8], encoding: u32, external: bool) -> Option<Obj> = "CFStringCreateWithBytes";
+    /// Zeroed memory, never freed: what the app keeps for its whole life.
+    fn allocate(count: u64, size: u64) -> u64 = "calloc";
+    fn clock_ns(clock: i32) -> u64 = "clock_gettime_nsec_np";
+
+    priv fn allocate_class(superclass: Obj, name: std.ffi.CStr, extra: u64) -> Option<Obj> = "objc_allocateClassPair";
+    priv fn register_class(cls: Obj) = "objc_registerClassPair";
+    priv fn add_method(cls: Obj, sel: Sel, imp: u64, types: std.ffi.CStr) -> bool = "class_addMethod";
+    priv fn add_ivar(cls: Obj, name: std.ffi.CStr, size: u64, align_log2: u8, types: std.ffi.CStr) -> bool = "class_addIvar";
+    fn selector(name: std.ffi.CStr) -> Sel = "sel_registerName";
+    priv fn set_ivar(o: Obj, name: std.ffi.CStr, value: u64) -> Option<Obj> = "object_setInstanceVariable";
+    priv fn get_ivar(o: Obj, name: std.ffi.CStr, mut value: Word) -> Option<Obj> = "object_getInstanceVariable";
+
+    @c_symbol("_dispatch_main_q") fn main_queue() -> std.ffi.Ptr<u8>;
+    /// 0 is the default priority.
+    fn global_queue(priority: i64, flags: u64) -> std.ffi.Ptr<u8> = "dispatch_get_global_queue";
+    fn async(queue: std.ffi.Ptr<u8>, context: std.ffi.MutPtr<u8>, work: std.ffi.CFn<fn(std.ffi.MutPtr<u8>) -> ()>) = "dispatch_async_f";
+}
+
+/// The clock that stops while the Mac sleeps (`CLOCK_UPTIME_RAW`), in nanoseconds.
+pub fn now_ns() -> u64 needs { Core } { Core.clock_ns(8) }
+/// CPU time of the whole process (`CLOCK_PROCESS_CPUTIME_ID`), in nanoseconds.
+pub fn cpu_ns() -> u64 needs { Core } { Core.clock_ns(12) }
+
+@inline
+pub fn pooled<R>(body: () -> R from { body }) -> R needs { Core } {
+    let pool = Core.pool_push()
+    defer Core.pool_pop(pool)
+    body()
+}
+
+/// `text` as an `NSString` that lives as long as the enclosing pool.
+pub fn string(text: str) -> Obj needs { Core, AppKit } {
+    let made = Core.string_with(.None, text, UTF8, false)
+    assert made is .Some(_)
+    AppKit.autorelease(made ?? Obj { raw: 0 })
+}
+
+/// A new subclass of `NSObject` called `name` whose instances carry one word, `owner`.
+pub fn new_class(name: std.ffi.CStr) -> Obj needs { Core, AppKit } {
+    let made = Core.allocate_class(AppKit.object_class(), name, 0)
+    assert made is .Some(_)
+    let cls = made ?? Obj { raw: 0 }
+    assert Core.add_ivar(cls, c"owner", 8, 3, c"Q")
+    cls
+}
+
+/// Unsafe in spirit: `imp` must have the C signature that `types` encodes.
+pub fn method<F>(cls: Obj, name: std.ffi.CStr, imp: std.ffi.CFn<F>, types: std.ffi.CStr) needs { Core } {
+    assert Core.add_method(cls, Core.selector(name), imp.raw(), types)
+}
+
+pub fn finish_class(cls: Obj) needs { Core } { Core.register_class(cls) }
+pub fn set_owner(o: Obj, owner: u64) needs { Core } { let _ = Core.set_ivar(o, c"owner", owner) }
+pub fn owner_of(o: Obj) -> u64 needs { Core } {
+    let w = Word { value: 0 }
+    let _ = Core.get_ivar(o, c"owner", mut w)
+    w.value
+}

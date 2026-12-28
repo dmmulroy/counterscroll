@@ -1,0 +1,90 @@
+/// The decision for one scroll event: what kind of device made it, and its new deltas.
+namespace scroll
+
+@derive(Copy, Eq, Show)
+pub enum Device {
+    /// A notched wheel: whole lines, no phases.
+    Wheel
+    /// Fingers on glass: a trackpad, or a Magic Mouse, which no public field tells apart from one.
+    Touch
+    /// Posted by a program, or smooth without phases. Nobody knows which way it should go.
+    Unknown
+}
+
+/// The same movement in the three units an event carries. `fixed` is 16.16 fixed point, in lines.
+@derive(Copy, Eq, Show)
+pub struct Delta { pub line: i64 = 0, pub fixed: i64 = 0, pub point: i64 = 0 }
+
+@derive(Copy, Eq, Show)
+pub struct Event {
+    pub continuous: bool = false
+    /// `CGScrollPhase` and `CGMomentumScrollPhase`; 0 for none.
+    pub phase: i64 = 0
+    pub momentum: i64 = 0
+    /// The process that posted the event, or 0 for hardware.
+    pub source_pid: i64 = 0
+    pub y: Delta = Delta {}
+    pub x: Delta = Delta {}
+}
+
+@derive(Copy, Eq, Show)
+pub struct Settings {
+    pub on: bool = true
+    pub mouse: bool = true
+    pub trackpad: bool = false
+    pub vertical: bool = true
+    pub horizontal: bool = false
+    /// Lines for one slow notch of a wheel, or 0 to leave the size to macOS.
+    pub step: i64 = 3
+}
+
+pub const STEP_MAX: i64 = 20
+
+@derive(Copy, Eq, Show)
+pub enum Edit {
+    Keep
+    /// Write all three units.
+    Set(Delta)
+    /// Write whole lines and let macOS work out the other two units from them.
+    Lines(i64)
+}
+
+@derive(Copy, Eq, Show)
+pub struct Change { pub y: Edit = .Keep, pub x: Edit = .Keep }
+
+pub fn device_of(e: Event) -> Device {
+    if e.source_pid != 0 { return .Unknown }
+    if !e.continuous { return .Wheel }
+    if e.phase != 0 || e.momentum != 0 { .Touch } else { .Unknown }
+}
+
+/// The one value without an opposite becomes the largest there is, so this cannot trap.
+priv fn opposite(v: i64) -> i64 { if v == std.i64.MIN { std.i64.MAX } else { 0 - v } }
+
+pub fn Delta.reversed(d: Delta) -> Delta { Delta { line: opposite(d.line), fixed: opposite(d.fixed), point: opposite(d.point) } }
+
+priv fn is_still(d: Delta) -> bool { d.line == 0 && d.fixed == 0 && d.point == 0 }
+
+priv fn edit(d: Delta, reverse: bool, step: i64) -> Edit {
+    if is_still(d) { return .Keep }
+    if step > 0 && (d.line == 1 || d.line == 0 - 1) {
+        let lines = std.num.min(step, STEP_MAX)
+        return .Lines(if (d.line > 0) != reverse { lines } else { 0 - lines })
+    }
+    if reverse { .Set(d.reversed()) } else { .Keep }
+}
+
+pub fn decide(e: Event, s: Settings) -> Change {
+    if !s.on { return Change {} }
+    let (reverse, step) = match device_of(e) {
+        .Wheel => (s.mouse, s.step)
+        .Touch => (s.trackpad, 0i64)
+        .Unknown => return Change {}
+    }
+    Change { y: edit(e.y, reverse && s.vertical, step), x: edit(e.x, reverse && s.horizontal, 0) }
+}
+
+/// Whether these settings could ever change an event. When not, the app needs no event tap.
+pub fn Settings.does_something(s: Settings) -> bool {
+    s.on && (s.step > 0 || ((s.mouse || s.trackpad) && (s.vertical || s.horizontal)))
+}

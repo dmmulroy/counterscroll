@@ -1,0 +1,168 @@
+/// AppKit, and the little of Foundation and ServiceManagement the app uses.
+namespace apple
+
+pub extern service AppKit {
+    @objc_class("NSObject") fn object_class() -> Obj;
+    @objc_class("NSApplication") priv fn application_class() -> Obj;
+    @objc_class("NSWindow") fn window_class() -> Obj;
+    @objc_class("NSView") fn view_class() -> Obj;
+    @objc_class("NSTextField") fn text_field_class() -> Obj;
+    @objc_class("NSButton") fn button_class() -> Obj;
+    @objc_class("NSSwitch") fn switch_class() -> Obj;
+    @objc_class("NSPopUpButton") fn popup_class() -> Obj;
+    @objc_class("NSBox") fn box_class() -> Obj;
+    @objc_class("NSFont") fn font_class() -> Obj;
+    @objc_class("NSColor") fn color_class() -> Obj;
+    @objc_class("NSImage") fn image_class() -> Obj;
+    @objc_class("NSMenu") fn menu_class() -> Obj;
+    @objc_class("NSMenuItem") fn menu_item_class() -> Obj;
+    @objc_class("NSStatusBar") fn status_bar_class() -> Obj;
+    @objc_class("NSDictionary") fn dictionary_class() -> Obj;
+    @objc_class("NSUserDefaults") fn defaults_class() -> Obj;
+    @objc_class("NSBundle") fn bundle_class() -> Obj;
+    @objc_class("NSTimer") fn timer_class() -> Obj;
+    @objc_class("NSURL") fn url_class() -> Obj;
+    @objc_class("NSWorkspace") fn workspace_class() -> Obj;
+    @objc_class("NSDistributedNotificationCenter") fn distributed_center_class() -> Obj;
+    @objc_class("NSAppleEventManager") fn apple_event_manager_class() -> Obj;
+    @objc_class("SMAppService") fn service_class() -> Obj;
+
+    @objc("alloc") fn alloc(cls: Obj) -> Obj;
+    @objc("new") fn make(cls: Obj) -> Obj;
+    @objc("autorelease") fn autorelease(o: Obj) -> Obj;
+    @objc("UTF8String") fn utf8(string: Obj) -> Option<str>;
+    @objc("dictionaryWithObject:forKey:") fn dictionary_with(cls: Obj, value: Obj, key: Obj) -> Obj;
+    @objc("localizedDescription") fn describe(error: Obj) -> Obj;
+
+    // The application
+    @objc("sharedApplication") priv fn shared_application(cls: Obj) -> Obj;
+    @objc("setActivationPolicy:") fn set_activation_policy(app: Obj, policy: i64) -> bool;
+    @objc("setDelegate:") fn set_delegate(o: Obj, delegate: Obj);
+    @objc("setMainMenu:") fn set_main_menu(app: Obj, menu: Obj);
+    @objc("run") fn run(app: Obj);
+    @objc("activateIgnoringOtherApps:") fn activate(app: Obj, ignoring: bool);
+    @objc("mainBundle") priv fn main_bundle(cls: Obj) -> Obj;
+    @objc("bundlePath") priv fn bundle_path(bundle: Obj) -> Obj;
+    @objc("objectForInfoDictionaryKey:") priv fn info(bundle: Obj, key: Obj) -> Option<Obj>;
+    @objc("sharedAppleEventManager") priv fn event_manager(cls: Obj) -> Obj;
+    @objc("currentAppleEvent") priv fn current_event(manager: Obj) -> Option<Obj>;
+    @objc("paramDescriptorForKeyword:") priv fn event_param(event: Obj, key: u32) -> Option<Obj>;
+    @objc("enumCodeValue") priv fn enum_code(descriptor: Obj) -> u32;
+
+    // Windows and views
+    @objc("initWithContentRect:styleMask:backing:defer:") fn window_with(window: Obj, move rect: Rect, style: u64, backing: u64, deferred: bool) -> Obj;
+    @objc("setReleasedWhenClosed:") fn set_released_when_closed(window: Obj, value: bool);
+    @objc("setTitle:") fn set_title(o: Obj, title: Obj);
+    @objc("contentView") fn content_view(window: Obj) -> Obj;
+    @objc("center") fn center(window: Obj);
+    @objc("isVisible") fn is_visible(window: Obj) -> bool;
+    @objc("makeKeyAndOrderFront:") fn show_window(window: Obj, sender: Option<Obj>);
+    @objc("orderFrontRegardless") fn raise(window: Obj);
+    @objc("systemGreenColor") fn green(cls: Obj) -> Obj;
+    @objc("labelColor") fn label_color(cls: Obj) -> Obj;
+    @objc("setContentSize:") fn set_content_size(window: Obj, move size: Size);
+    @objc("initWithFrame:") fn with_frame(view: Obj, move frame: Rect) -> Obj;
+    @objc("setFrame:") fn set_frame(view: Obj, move frame: Rect);
+    @objc("addSubview:") fn add_subview(view: Obj, child: Obj);
+    @objc("setAutoresizingMask:") fn set_resizing(view: Obj, mask: u64);
+    @objc("setHidden:") fn set_hidden(view: Obj, value: bool);
+    @objc("setEnabled:") fn set_enabled(control: Obj, value: bool);
+    @objc("setToolTip:") fn set_tool_tip(view: Obj, text: Obj);
+
+    // Controls
+    @objc_class("NSImageView") fn image_view_class() -> Obj;
+    @objc("imageViewWithImage:") fn image_view(cls: Obj, image: Obj) -> Obj;
+    @objc("applicationIconImage") fn app_icon(app: Obj) -> Obj;
+    @objc("setBezelColor:") fn set_bezel_color(button: Obj, color: Obj);
+    @objc("colorWithSRGBRed:green:blue:alpha:") fn srgb(cls: Obj, r: f64, g: f64, b: f64, a: f64) -> Obj;
+    @objc("labelWithString:") fn label(cls: Obj, text: Obj) -> Obj;
+    @objc("wrappingLabelWithString:") fn wrapping_label(cls: Obj, text: Obj) -> Obj;
+    @objc("setStringValue:") fn set_text(field: Obj, text: Obj);
+    @objc("setAlignment:") fn set_alignment(field: Obj, value: i64);
+    @objc("setFont:") fn set_font(control: Obj, font: Obj);
+    @objc("setTextColor:") fn set_text_color(field: Obj, color: Obj);
+    @objc("systemFontOfSize:") fn system_font(cls: Obj, size: f64) -> Obj;
+    @objc("boldSystemFontOfSize:") fn bold_font(cls: Obj, size: f64) -> Obj;
+    @objc("secondaryLabelColor") fn secondary_color(cls: Obj) -> Obj;
+    @objc("checkboxWithTitle:target:action:") fn checkbox(cls: Obj, title: Obj, target: Obj, action: Sel) -> Obj;
+    @objc("buttonWithTitle:target:action:") fn button(cls: Obj, title: Obj, target: Obj, action: Sel) -> Obj;
+    @objc("setTarget:") fn set_target(o: Obj, target: Obj);
+    @objc("setAction:") fn set_action(o: Obj, action: Sel);
+    @objc("setTag:") fn set_tag(o: Obj, tag: i64);
+    @objc("tag") fn tag(o: Obj) -> i64;
+    @objc("setState:") fn set_state(o: Obj, state: i64);
+    @objc("state") fn state(o: Obj) -> i64;
+    @objc("addItemWithTitle:") fn add_choice(popup: Obj, title: Obj);
+    @objc("selectItemAtIndex:") fn select(popup: Obj, index: i64);
+    @objc("indexOfSelectedItem") fn selected(popup: Obj) -> i64;
+    @objc("setBoxType:") fn set_box_type(box: Obj, kind: u64);
+    @objc("setAccessibilityLabel:") fn set_spoken_label(view: Obj, text: Obj);
+
+    // Menus and the menu bar
+    @objc("addItem:") fn add_item(menu: Obj, item: Obj);
+    @objc("addItemWithTitle:action:keyEquivalent:") fn add_action(menu: Obj, title: Obj, action: Sel, key: Obj) -> Obj;
+    @objc("separatorItem") fn separator(cls: Obj) -> Obj;
+    @objc("setSubmenu:") fn set_submenu(item: Obj, menu: Obj);
+    @objc("systemStatusBar") fn status_bar(cls: Obj) -> Obj;
+    @objc("statusItemWithLength:") fn status_item(bar: Obj, length: f64) -> Obj;
+    @objc("removeStatusItem:") fn remove_status_item(bar: Obj, item: Obj);
+    @objc("button") fn status_button(item: Obj) -> Option<Obj>;
+    @objc("setMenu:") fn set_menu(item: Obj, menu: Obj);
+    @objc("setImage:") fn set_image(o: Obj, image: Obj);
+    @objc("setAppearsDisabled:") fn set_dimmed(button: Obj, value: bool);
+    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(cls: Obj, name: Obj, description: Obj) -> Option<Obj>;
+
+    // Settings, timers, notices, links
+    @objc("standardUserDefaults") fn defaults(cls: Obj) -> Obj;
+    @objc("objectForKey:") fn stored(defaults: Obj, key: Obj) -> Option<Obj>;
+    @objc("setVolatileDomain:forName:") priv fn set_volatile(defaults: Obj, values: Obj, name: Obj);
+    @objc("integerForKey:") fn stored_integer(defaults: Obj, key: Obj) -> i64;
+    @objc("setInteger:forKey:") fn store_integer(defaults: Obj, value: i64, key: Obj);
+    @objc("scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:") fn timer(cls: Obj, seconds: f64, target: Obj, action: Sel, info: Option<Obj>, repeats: bool) -> Obj;
+    @objc("setTolerance:") fn set_tolerance(timer: Obj, seconds: f64);
+    @objc("invalidate") fn stop_timer(timer: Obj);
+    @objc("defaultCenter") fn default_center(cls: Obj) -> Obj;
+    @objc("addObserver:selector:name:object:") fn observe(center: Obj, observer: Obj, action: Sel, name: Obj, object: Option<Obj>);
+    @objc("sharedWorkspace") priv fn workspace(cls: Obj) -> Obj;
+    @objc("URLWithString:") priv fn url(cls: Obj, text: Obj) -> Option<Obj>;
+    @objc("openURL:") priv fn open(workspace: Obj, url: Obj) -> bool;
+
+    // SMAppService: the app itself as a login item
+    @objc("mainAppService") fn login_item(cls: Obj) -> Obj;
+    @objc("status") fn service_status(service: Obj) -> i64;
+    @objc("registerAndReturnError:") fn register(service: Obj, mut error: ErrorSlot) -> bool;
+    @objc("unregisterAndReturnError:") fn unregister(service: Obj, mut error: ErrorSlot) -> bool;
+}
+
+pub fn application() -> Obj needs { AppKit } { AppKit.shared_application(AppKit.application_class()) }
+
+/// Where the app is, and what its Info.plist calls it.
+pub fn app_path() -> str needs { AppKit } { AppKit.utf8(AppKit.bundle_path(AppKit.main_bundle(AppKit.bundle_class()))) ?? "" }
+pub fn app_name() -> str needs { AppKit, Core } {
+    let name = AppKit.info(AppKit.main_bundle(AppKit.bundle_class()), string("CFBundleName")) ?? return "Scrolling"
+    AppKit.utf8(name) ?? "Scrolling"
+}
+
+/// Whether macOS opened the app because someone logged in. Only while the app finishes launching.
+pub fn opened_at_login() -> bool needs { AppKit } {
+    let event = AppKit.current_event(AppKit.event_manager(AppKit.apple_event_manager_class())) ?? return false
+    // `AERegistry.h`: keyAEPropData is 'prdt', keyAELaunchedAsLogInItem is 'lgit'.
+    let why = AppKit.event_param(event, 0x7072_6474) ?? return false
+    AppKit.enum_code(why) == 0x6C67_6974
+}
+
+pub fn open_url(text: str) needs { AppKit, Core } {
+    if AppKit.url(AppKit.url_class(), string(text)) is .Some(u) { let _ = AppKit.open(AppKit.workspace(AppKit.workspace_class()), u) }
+}
+
+/// Blood's red, #dc1f3a.
+pub fn blood_red() -> Obj needs { AppKit } { AppKit.srgb(AppKit.color_class(), 220.0 / 255.0, 31.0 / 255.0, 58.0 / 255.0, 1.0) }
+
+/// Gives this app's switches and checkboxes macOS's red accent, whatever the owner chose for the Mac. Call it
+/// before anything else of AppKit's. The supported way is an asset catalog, which only Xcode can compile;
+/// this answers the preference AppKit reads, for this process alone, and saves nothing.
+pub fn use_red_accent() needs { AppKit, Core } {
+    // 0 is red.
+    let values = AppKit.dictionary_with(AppKit.dictionary_class(), string("0"), string("AppleAccentColor"))
+    AppKit.set_volatile(AppKit.defaults(AppKit.defaults_class()), values, string("NSArgumentDomain"))
+}

@@ -1,0 +1,52 @@
+/// When to hold the event tap.
+///
+/// A tap that outlives its permission is worse than none: macOS goes on sending it events and drops
+/// what it gives back, so nothing scrolls at all. Hence the rule here: no permission, no tap.
+namespace scroll
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Access {
+    /// macOS has no entry for this app: it has never been asked.
+    Missing
+    /// There is an entry, and it does not let this build through: it is switched off, or it was made for
+    /// another build. The switch in System Settings looks on in the second case.
+    Denied
+    /// macOS 27.3, "Choose Apps": the tap would exist, and hear nothing.
+    SomeApps
+    Granted
+}
+
+@derive(Copy, Eq, Hash, Show)
+pub struct Guard {
+    pub access: Access = .Missing
+    /// Whether the settings ask for anything.
+    pub wanted: bool = false
+    pub held: bool = false
+}
+
+@derive(Copy, Eq, Hash, Show)
+pub enum News {
+    Access(Access)
+    Wanted(bool)
+    /// macOS switched the tap off: it was slow, or the user asked.
+    SwitchedOff
+    /// macOS refused to make a tap, whatever the permission check said.
+    Refused
+}
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Order { Nothing, Hold, SwitchOn, LetGo }
+
+/// The next state, and what to do to get there. After `SwitchedOff` the caller has just asked for the
+/// permission again and passed the answer in as `Access` first.
+pub fn Guard.hear(g: Guard, news: News) -> (Guard, Order) {
+    let next = match news {
+        .Access(access) => Guard { access, ..g }
+        .Wanted(wanted) => Guard { wanted, ..g }
+        .SwitchedOff => return (g, if g.held { .SwitchOn } else { .Nothing })
+        .Refused => return (Guard { access: .Missing, held: false, ..g }, if g.held { .LetGo } else { .Nothing })
+    }
+    let hold = next.wanted && next.access == .Granted
+    let order: Order = if hold == g.held { .Nothing } else if hold { .Hold } else { .LetGo }
+    (Guard { held: hold, ..next }, order)
+}

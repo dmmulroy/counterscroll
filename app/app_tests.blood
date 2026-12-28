@@ -1,0 +1,60 @@
+/// The callback's work on real `CGEvent`s made in memory. Nothing is posted.
+namespace app
+
+priv fn hardware(units: u32, y: i32, x: i32) -> Option<apple.Event> needs { apple.Events } {
+    let e = apple.Events.scroll(.None, units, 2, y, x, 0) ?? return .None
+    apple.Events.set_integer(e, apple.SOURCE_PID, 0)
+    .Some(e)
+}
+
+priv fn read(e: apple.Event, field: u32) -> i64 needs { apple.Events } { apple.Events.integer(e, field) }
+
+test "a wheel event is turned around in every unit, and its horizontal part is not" {
+    provide { apple.Events } {
+        let .Some(e) = hardware(apple.UNIT_LINE, 5, 2) else { assert false; return }
+        apple.Events.set_integer(e, apple.FIXED_Y, 300_000)
+        apple.Events.set_integer(e, apple.POINT_Y, 47)
+        apple.Events.set_double(e, apple.ACCELERATED_Y, 4.5)
+        apple.Events.set_double(e, apple.RAW_Y, 1.0)
+        let x = (read(e, apple.LINE_X), read(e, apple.FIXED_X), read(e, apple.POINT_X))
+        assert change(e, scroll.Settings {}) == .Wheel
+        assert read(e, apple.LINE_Y) == 0 - 5 && read(e, apple.FIXED_Y) == 0 - 300_000 && read(e, apple.POINT_Y) == 0 - 47
+        assert apple.Events.double(e, apple.ACCELERATED_Y) == 0.0 - 4.5 && apple.Events.double(e, apple.RAW_Y) == 0.0 - 1.0
+        assert read(e, apple.LINE_X) == x.0 && read(e, apple.FIXED_X) == x.1 && read(e, apple.POINT_X) == x.2
+        apple.Events.release(e)
+    }
+}
+
+test "a slow notch becomes three lines the other way in every unit" {
+    provide { apple.Events } {
+        let .Some(e) = hardware(apple.UNIT_LINE, 1, 0) else { assert false; return }
+        apple.Events.set_integer(e, apple.FIXED_Y, 6553)
+        apple.Events.set_integer(e, apple.POINT_Y, 1)
+        let _ = change(e, scroll.Settings {})
+        assert read(e, apple.LINE_Y) == 0 - 3
+        assert read(e, apple.FIXED_Y) == 0 - 3 * 65536
+        assert read(e, apple.POINT_Y) < 0 - 3
+        apple.Events.release(e)
+    }
+}
+
+test "fingers, their momentum, and other programs are left alone" {
+    provide { apple.Events } {
+        for kind in 0..3u64 {
+            let .Some(e) = hardware(apple.UNIT_PIXEL, 12, 7) else { assert false; return }
+            if kind == 0 { apple.Events.set_integer(e, apple.PHASE, 2) }
+            if kind == 1 { apple.Events.set_integer(e, apple.MOMENTUM, 2) }
+            if kind == 2 { apple.Events.set_integer(e, apple.SOURCE_PID, 501) }
+            let before = (read(e, apple.LINE_Y), read(e, apple.FIXED_Y), read(e, apple.POINT_Y))
+            assert change(e, scroll.Settings {}) == (if kind == 2 { scroll.Device.Unknown } else { scroll.Device.Touch })
+            assert read(e, apple.LINE_Y) == before.0 && read(e, apple.FIXED_Y) == before.1 && read(e, apple.POINT_Y) == before.2
+            assert read(e, apple.POINT_X) == 7
+            apple.Events.release(e)
+        }
+    }
+}
+
+test "only a copy in an Applications folder may start at login" {
+    assert is_installed("/Applications/X.app") && is_installed("/Users/d/Applications/X.app")
+    assert !is_installed("/Users/d/Code/x/out/X.app") && !is_installed("/Volumes/X/X.app")
+}

@@ -1,0 +1,6 @@
+/// `scroll`: what to do with a scroll event, and when the app may hold its event tap. No I/O.
+Package {
+    name: "scroll"
+    caps: []
+    deps: [Dep { name: "verify", source: .Blood }]
+}

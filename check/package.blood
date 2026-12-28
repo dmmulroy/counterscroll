@@ -1,0 +1,12 @@
+/// `check`: measures the app and draws its window without touching the desktop. Not shipped.
+Package {
+    name: "check"
+    entry: "check.main"
+    caps: [.Stdio, .Env]
+    deps: [
+        Dep { name: "scroll", source: .Path { path: "../scroll" } }
+        Dep { name: "apple", source: .Path { path: "../apple" }, allow_ffi: true }
+        Dep { name: "app", source: .Path { path: "../app" }, allow_ffi: true }
+    ]
+    ffi: Ffi { symbols: ["@indirect"] }
+}

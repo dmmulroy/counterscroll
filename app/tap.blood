@@ -1,0 +1,181 @@
+/// The event tap: what runs on every scroll event, and how the tap comes and goes.
+namespace app
+
+/// While someone scrolls, the permission is checked again this often. A tap whose permission is gone
+/// swallows every scroll event, and macOS does not say so.
+priv const RECHECK_NS: u64 = 1_000_000_000
+/// Without permission, how often to look for it; with a tap, how often to see that it is still on.
+priv const LOOK_S: f64 = 2.0
+priv const WATCH_S: f64 = 30.0
+
+priv fn delta(e: apple.Event, line: u32, fixed: u32, point: u32) -> scroll.Delta needs { apple.Events } {
+    scroll.Delta { line: apple.Events.integer(e, line), fixed: apple.Events.integer(e, fixed), point: apple.Events.integer(e, point) }
+}
+
+priv fn write_edit(e: apple.Event, edit: scroll.Edit, line: u32, fixed: u32, point: u32) needs { apple.Events } {
+    match edit {
+        .Keep => {}
+        .Lines(n) => apple.Events.set_integer(e, line, n)
+        .Set(d) => {
+            // Writing the line makes macOS recompute the other two, so it goes first.
+            apple.Events.set_integer(e, line, d.line)
+            apple.Events.set_integer(e, fixed, d.fixed)
+            apple.Events.set_integer(e, point, d.point)
+        }
+    }
+}
+
+/// macOS 26 added the wheel's movement before and after acceleration; both must agree with the rest.
+priv fn flip_double(e: apple.Event, field: u32) needs { apple.Events } {
+    let v = apple.Events.double(e, field)
+    if v != 0.0 { apple.Events.set_double(e, field, 0.0 - v) }
+}
+
+/// Changes one scroll event in place, and answers what made it.
+pub fn change(e: apple.Event, settings: scroll.Settings) -> scroll.Device needs { apple.Events } {
+    let event = scroll.Event {
+        continuous: apple.Events.integer(e, apple.CONTINUOUS) != 0
+        phase: apple.Events.integer(e, apple.PHASE)
+        momentum: apple.Events.integer(e, apple.MOMENTUM)
+        source_pid: apple.Events.integer(e, apple.SOURCE_PID)
+        y: delta(e, apple.LINE_Y, apple.FIXED_Y, apple.POINT_Y)
+        x: delta(e, apple.LINE_X, apple.FIXED_X, apple.POINT_X)
+    }
+    let c = scroll.decide(event, settings)
+    write_edit(e, c.y, apple.LINE_Y, apple.FIXED_Y, apple.POINT_Y)
+    write_edit(e, c.x, apple.LINE_X, apple.FIXED_X, apple.POINT_X)
+    if turns(event.y, c.y) {
+        flip_double(e, apple.ACCELERATED_Y)
+        flip_double(e, apple.RAW_Y)
+    }
+    if turns(event.x, c.x) {
+        flip_double(e, apple.ACCELERATED_X)
+        flip_double(e, apple.RAW_X)
+    }
+    scroll.device_of(event)
+}
+
+priv fn turns(d: scroll.Delta, edit: scroll.Edit) -> bool {
+    match edit { .Keep => false, .Set(_) => true, .Lines(n) => (n > 0) != (d.line > 0) }
+}
+
+/// macOS may send no event at all when it says that the tap is off, hence the `Option`.
+@c_fn("app_scrolled")
+pub fn on_scroll(proxy: u64, kind: u32, event: Option<apple.Event>, info: u64) -> Option<apple.Event> {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let app = App.at(info)
+            let s = app.read()
+            if kind == apple.SCROLL_WHEEL && event is .Some(e) {
+                let device = change(e, s.settings)
+                s.last = .Some(device)
+                app.write(s)
+                if apple.now_ns() - s.asked_ns > RECHECK_NS { ask(app) }
+            } else if kind == apple.TAP_SLOW || kind == apple.TAP_STOPPED_BY_USER {
+                // Off, scrolling is macOS's own. It goes on again when the permission is confirmed.
+                app.write(State { switched_off: true, ..s })
+                ask(app)
+            }
+        }
+    }
+    event
+}
+
+/// Asks macOS about the permission on another thread; `on_access_known` hears the answer.
+pub fn ask(app: App) needs { Mac, std.Unsafe } {
+    let s = app.read()
+    if s.asking { return }
+    app.write(State { asking: true, asked_ns: apple.now_ns(), ..s })
+    apple.Core.async(apple.Core.global_queue(0, 0), std.ffi.MutPtr.from_raw<u8>(s.question), Callbacks.ask_access())
+}
+
+/// Another thread. Touches the `Question` and nothing else.
+@c_fn("app_ask_access")
+pub fn on_ask_access(context: std.ffi.MutPtr<u8>) {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let limited = apple.is_limited_to_some_apps()
+            let answer: u64 = if limited { 1 } else { match apple.may_change_events() { .Granted => 2, .Denied => 3, .Unasked => 0 } }
+            let question = question_at(context.raw())
+            question.write(Question { answer, ..question.read() })
+            apple.Core.async(apple.Core.main_queue(), context, Callbacks.access_known())
+        }
+    }
+}
+
+/// Another thread, as the owner may take their time to answer.
+@c_fn("app_request_access")
+pub fn on_request_access(context: std.ffi.MutPtr<u8>) { provide { apple.Taps } { apple.ask_to_change_events() } }
+
+@c_fn("app_access_known")
+pub fn on_access_known(context: std.ffi.MutPtr<u8>) {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let question = question_at(context.raw()).read()
+            let app = App.at(question.app)
+            let s = app.read()
+            let access: scroll.Access = match question.answer { 2 => .Granted, 1 => .SomeApps, 3 => .Denied, _ => .Missing }
+            app.write(State { asking: false, switched_off: false, ..s })
+            apple.pooled() {
+                hear(app, .Access(access))
+                if s.switched_off { hear(app, .SwitchedOff) }
+                if s.panel is .Some(p) && apple.AppKit.is_visible(p.window) { p.show(app.read()) }
+            }
+        }
+    }
+}
+
+/// Tells the guard, does as it says, and shows the result.
+pub fn hear(app: App, news: scroll.News) needs { Mac, std.Unsafe } {
+    let s = app.read()
+    let (guard, order) = s.guard.hear(news)
+    app.write(State { guard, ..s })
+    match order {
+        .Nothing => {}
+        .Hold => match apple.Tap.open(Callbacks.scrolled(), app.address()) {
+            .Some(tap) => app.write(State { tap: .Some(tap), ..app.read() })
+            .None => {
+                hear(app, .Refused)
+                return
+            }
+        }
+        .SwitchOn => if s.tap is .Some(tap) { tap.switch_on() }
+        .LetGo => {
+            if s.tap is .Some(tap) { tap.close() }
+            app.write(State { tap: .None, last: .None, ..app.read() })
+        }
+    }
+    set_timer(app)
+    if s.guard != guard {
+        show_state(app)
+        // The owner is looking at System Settings: let them see that it worked.
+        if !s.guard.held && app.read().guard.held { raise_panel(app) }
+    }
+}
+
+/// One slow timer while there is something to wait for, and none otherwise.
+priv fn set_timer(app: App) needs { Mac, std.Unsafe } {
+    let s = app.read()
+    let seconds: f64 = if s.guard.held { WATCH_S } else if s.guard.wanted { LOOK_S } else { 0.0 }
+    if seconds == s.timer_s { return }
+    if s.timer is .Some(old) { apple.AppKit.stop_timer(old) }
+    let timer: Option<apple.Obj> = if seconds == 0.0 { .None } else {
+        let made = apple.AppKit.timer(apple.AppKit.timer_class(), seconds, s.delegate, apple.Core.selector(c"ticked:"), .None, true)
+        apple.AppKit.set_tolerance(made, seconds / 4.0)
+        .Some(made)
+    }
+    app.write(State { timer, timer_s: seconds, ..app.read() })
+}
+
+/// The timer, and macOS's notice that the list of allowed apps has changed.
+@c_fn("app_ticked")
+pub fn on_tick(this: apple.Obj, cmd: apple.Sel, sender: Option<apple.Obj>) {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let app = app_of(this)
+            let s = app.read()
+            if s.tap is .Some(tap) && !tap.is_on() { app.write(State { switched_off: true, ..s }) }
+            ask(app)
+        }
+    }
+}

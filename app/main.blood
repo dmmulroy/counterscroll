@@ -1,0 +1,120 @@
+/// Launching, and what the owner clicks.
+namespace app
+
+pub fn delegate_class() -> apple.Obj needs { Mac } {
+    let cls = apple.new_class(c"AppDelegate")
+    apple.method(cls, c"applicationDidFinishLaunching:", Callbacks.launched(), c"v@:@")
+    apple.method(cls, c"applicationShouldHandleReopen:hasVisibleWindows:", Callbacks.reopened(), c"B@:@B")
+    apple.method(cls, c"settingChanged:", Callbacks.setting_changed(), c"v@:@")
+    apple.method(cls, c"openSettings:", Callbacks.open_settings(), c"v@:@")
+    apple.method(cls, c"allow:", Callbacks.allow(), c"v@:@")
+    apple.method(cls, c"ticked:", Callbacks.ticked(), c"v@:@")
+    apple.finish_class(cls)
+    cls
+}
+
+/// An app with the default settings, and nothing running yet.
+pub fn new_app() -> App needs { Mac, std.Unsafe } {
+    let delegate = apple.AppKit.make(delegate_class())
+    let app = App.new(State { delegate })
+    apple.set_owner(delegate, app.address())
+    app
+}
+
+pub fn main() -> u8 {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let pool = apple.Core.pool_push()
+            apple.use_red_accent()
+            let app = new_app()
+            app.write(load(app.read()))
+            // NSApplicationActivationPolicyAccessory: no Dock icon.
+            let _ = apple.AppKit.set_activation_policy(apple.application(), 1)
+            apple.AppKit.set_delegate(apple.application(), app.read().delegate)
+            apple.AppKit.set_main_menu(apple.application(), main_menu(apple.app_name()))
+            apple.Core.pool_pop(pool)
+            apple.AppKit.run(apple.application())
+        }
+    }
+    0
+}
+
+@c_fn("app_launched")
+pub fn on_launched(this: apple.Obj, cmd: apple.Sel, note: apple.Obj) {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let app = app_of(this)
+            let s = app.read()
+            save(s)
+            // Posted by macOS when the list of allowed apps changes; the timer covers what it misses.
+            let center = apple.AppKit.default_center(apple.AppKit.distributed_center_class())
+            apple.AppKit.observe(center, this, apple.Core.selector(c"ticked:"), apple.string("com.apple.accessibility.api"), .None)
+            hear(app, .Wanted(s.settings.does_something()))
+            show_state(app)
+            ask(app)
+            // At login the app keeps quiet. Opened by hand, it shows itself, icon or no icon.
+            if s.first_run || !apple.opened_at_login() { open_panel(app) } else { let _ = apply_login(s.login_wanted) }
+        }
+    }
+}
+
+/// Opened again while it runs: from Spotlight, Finder or Launchpad.
+@c_fn("app_reopened")
+pub fn on_reopened(this: apple.Obj, cmd: apple.Sel, sender: apple.Obj, visible: bool) -> bool {
+    provide { std.Unsafe } { provide { Mac } { open_panel(app_of(this)) } }
+    false
+}
+
+@c_fn("app_open_settings")
+pub fn on_open_settings(this: apple.Obj, cmd: apple.Sel, sender: apple.Obj) {
+    provide { std.Unsafe } { provide { Mac } { open_panel(app_of(this)) } }
+}
+
+priv fn open_panel(app: App) needs { Mac, std.Unsafe } {
+    let s = app.read()
+    let panel = s.panel ?? {
+        let made = build_panel(s.delegate, apple.app_name())
+        apple.AppKit.center(made.window)
+        made
+    }
+    app.write(State { panel: .Some(panel), ..s })
+    panel.say_login(apply_login(s.login_wanted))
+    show_state(app)
+    ask(app)
+    apple.AppKit.activate(apple.application(), true)
+    apple.AppKit.show_window(panel.window, .None)
+}
+
+@c_fn("app_setting_changed")
+pub fn on_setting_changed(this: apple.Obj, cmd: apple.Sel, sender: apple.Obj) {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let app = app_of(this)
+            let s = app.read()
+            let which = setting_with(apple.AppKit.tag(sender)) ?? return
+            // A menu item does not change its own state, and a control already has: so ask the settings.
+            let value: i64 = if which == .Step { apple.AppKit.selected(sender) } else if s.get(which) == 0 { 1 } else { 0 }
+            let next = s.with(which, value)
+            app.write(next)
+            save(next)
+            if which == .Login {
+                let said = apply_login(next.login_wanted)
+                if next.panel is .Some(p) { p.say_login(said) }
+            }
+            hear(app, .Wanted(next.settings.does_something()))
+            show_state(app)
+        }
+    }
+}
+
+/// Asks macOS to list the app, then opens the page where the owner decides.
+@c_fn("app_allow")
+pub fn on_allow(this: apple.Obj, cmd: apple.Sel, sender: apple.Obj) {
+    provide { std.Unsafe } {
+        provide { Mac } {
+            let app = app_of(this)
+            apple.Core.async(apple.Core.global_queue(0, 0), std.ffi.MutPtr.from_raw<u8>(app.address()), Callbacks.request_access())
+            apple.open_url("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
+        }
+    }
+}

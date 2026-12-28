@@ -1,0 +1,82 @@
+/// Event taps and the permission they need, from `CGEvent.h`, `IOHIDLib.h` and `AXUIElement.h`.
+///
+/// Changing events needs `PostEvent`, the narrower of the two permissions System Settings lists on
+/// its Accessibility page: it does not let a program read or press what is on the screen. See
+/// docs/permission.md for the evidence.
+namespace apple
+
+pub const SCROLL_WHEEL: u32 = 22
+pub const TAP_SLOW: u32 = 0xFFFF_FFFE
+pub const TAP_STOPPED_BY_USER: u32 = 0xFFFF_FFFF
+
+pub extern service Taps {
+    priv fn create_tap(place: u32, order: u32, options: u32, mask: u64, callback: std.ffi.CFn<fn(u64, u32, Option<Event>, u64) -> Option<Event>>, info: u64) -> Option<Obj> = "CGEventTapCreate";
+    fn enable(tap: Obj, on: bool) = "CGEventTapEnable";
+    fn is_enabled(tap: Obj) -> bool = "CGEventTapIsEnabled";
+    priv fn source_for(alloc: Option<Obj>, port: Obj, order: i64) -> Option<Obj> = "CFMachPortCreateRunLoopSource";
+    priv fn invalidate(port: Obj) = "CFMachPortInvalidate";
+    priv fn main_loop() -> Obj = "CFRunLoopGetMain";
+    priv fn add_source(run_loop: Obj, source: Obj, mode: Obj) = "CFRunLoopAddSource";
+    @c_symbol("kCFRunLoopCommonModes") priv fn common_modes() -> std.ffi.Ptr<Obj>;
+
+    /// 0 is `kIOHIDRequestTypePostEvent`; answers 0 when granted, 1 when denied, 2 when never asked. Never asks the user, and asks macOS
+    /// afresh each time, unlike `CGPreflightPostEventAccess`, which remembers.
+    priv fn check_access(kind: u32) -> u32 = "IOHIDCheckAccess";
+    /// Has macOS list the app and, where it still does so, ask the owner. `CGRequestPostEventAccess` would
+    /// do that once for each process, and so not again after the owner removed an old entry.
+    priv fn request(kind: u32) -> bool = "IOHIDRequestAccess";
+    priv fn trusted() -> bool = "AXIsProcessTrusted";
+    priv fn trusted_with(options: Option<Obj>) -> bool = "AXIsProcessTrustedWithOptions";
+    priv fn find_symbol(image: u64, name: std.ffi.CStr) -> Option<std.ffi.Ptr<Obj>> = "dlsym";
+}
+
+/// `IOHIDAccessType`.
+@derive(Copy, Eq)
+pub enum Permission { Granted, Denied, Unasked }
+
+@derive(Copy)
+pub struct Tap { priv port: Obj, priv source: Obj }
+
+/// A tap that may change scroll events and hears no others, on the main run loop.
+pub fn Tap.open(callback: std.ffi.CFn<fn(u64, u32, Option<Event>, u64) -> Option<Event>>, info: u64) -> Option<Tap> needs { Taps, Core, std.Unsafe } {
+    // kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault.
+    let port = Taps.create_tap(1, 0, 0, 1 << SCROLL_WHEEL.to_u64(), callback, info) ?? return .None
+    let source = Taps.source_for(.None, port, 0) ?? {
+        Taps.invalidate(port)
+        Core.release(port)
+        return .None
+    }
+    Taps.add_source(Taps.main_loop(), source, Taps.common_modes().read())
+    .Some(Tap { port, source })
+}
+
+pub fn Tap.close(t: Tap) needs { Taps, Core } {
+    Taps.enable(t.port, false)
+    // Also takes its source off the run loop.
+    Taps.invalidate(t.port)
+    Core.release(t.source)
+    Core.release(t.port)
+}
+
+pub fn Tap.switch_on(t: Tap) needs { Taps } { Taps.enable(t.port, true) }
+pub fn Tap.is_on(t: Tap) -> bool needs { Taps } { Taps.is_enabled(t.port) }
+
+/// What the process may do, asked of macOS now. Takes a few milliseconds, so not on the main thread.
+/// Any thread.
+pub fn may_change_events() -> Permission needs { Taps } { match Taps.check_access(0) { 0 => .Granted, 1 => .Denied, _ => .Unasked } }
+
+/// May wait for macOS, so not on the main thread. Any thread.
+pub fn ask_to_change_events() needs { Taps } { let _ = Taps.request(0) }
+
+/// macOS 27.3 can allow an app to control only some apps, and says so only when asked about all of
+/// them with constants that older systems do not have. Any thread.
+pub fn is_limited_to_some_apps() -> bool needs { Taps, AppKit, Core, std.Unsafe } {
+    // RTLD_DEFAULT is -2.
+    let anywhere: u64 = std.u64.MAX - 1
+    let key = Taps.find_symbol(anywhere, c"kAXTrustedCheckOptionTargetBundleIdentifier") ?? return false
+    let all = Taps.find_symbol(anywhere, c"kAXTrustedCheckTargetAllApplications") ?? return false
+    pooled() {
+        let options = AppKit.dictionary_with(AppKit.dictionary_class(), all.read(), key.read())
+        Taps.trusted() && !Taps.trusted_with(.Some(options))
+    }
+}

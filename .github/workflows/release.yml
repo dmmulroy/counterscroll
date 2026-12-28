@@ -1,0 +1,185 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g., 0.1.0, 0.2.0-beta.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version
+        id: version
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          VERSION="${INPUT#v}"
+          if ! npx --yes semver "$VERSION" > /dev/null 2>&1; then
+            echo "::error::Invalid semver: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check tag doesn't exist
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
+
+      - name: Check on main branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases must be triggered from main branch"
+            exit 1
+          fi
+
+  test:
+    needs: validate
+    uses: ./.github/workflows/test.yml
+
+  prepare:
+    needs: [validate, test]
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ needs.validate.outputs.version }}
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update version
+        run: sed -i "s/^VERSION=\".*\"/VERSION=\"$VERSION\"/" scripts/name.sh
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add scripts/name.sh
+          # No commit when the version already matches
+          git diff --cached --quiet || git commit -m "release: v$VERSION"
+          git tag "v$VERSION"
+          git push origin main
+          git push origin "v$VERSION"
+
+  build:
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      - name: Install Blood
+        run: |
+          scripts/install-blood.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Build and sign the app
+        run: scripts/build-app.sh
+
+      - name: Create release archive
+        run: scripts/create-release-archive.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.prepare.outputs.version }}
+          files: release/*
+          generate_release_notes: true
+
+  homebrew:
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Checkout homebrew-tap
+        uses: actions/checkout@v4
+        with:
+          repository: dmmulroy/homebrew-tap
+          token: ${{ secrets.TAP_GITHUB_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update cask
+        run: |
+          sha=$(cut -d' ' -f1 release/checksums-sha256.txt)
+          sed -i "s|^  version \".*\"|  version \"$VERSION\"|; s|^  sha256 \".*\"|  sha256 \"$sha\"|" homebrew-tap/Casks/counterscroll.rb
+
+      - name: Create PR
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.TAP_GITHUB_TOKEN }}
+          path: homebrew-tap
+          commit-message: "Update counterscroll to v${{ needs.prepare.outputs.version }}"
+          title: "Update counterscroll to v${{ needs.prepare.outputs.version }}"
+          body: "Automated update from [counterscroll release](https://github.com/dmmulroy/counterscroll/releases/tag/v${{ needs.prepare.outputs.version }})"
+          branch: update-counterscroll-${{ needs.prepare.outputs.version }}
+          base: main
+
+  summary:
+    needs: [prepare, release, homebrew]
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - name: Summary
+        run: |
+          {
+            echo "## Release v${{ needs.prepare.outputs.version }}"
+            echo ""
+            echo "| Component | Status |"
+            echo "|-----------|--------|"
+            echo "| GitHub Release | ${{ needs.release.result }} |"
+            echo "| Homebrew | ${{ needs.homebrew.result }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

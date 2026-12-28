@@ -1,0 +1,213 @@
+/// The settings window and the menu bar item. Standard controls, so macOS gives them their look in
+/// light and dark mode.
+namespace app
+
+priv const WIDTH: f64 = 440.0
+priv const HEIGHT: f64 = 486.0
+/// How much shorter the window is with nothing to say about the permission.
+priv const SPARE: f64 = 94.0
+priv const LEFT: f64 = 24.0
+/// Where the controls start; their labels end just before it.
+priv const COLUMN: f64 = 150.0
+
+@derive(Copy)
+pub struct Panel {
+    pub window: apple.Obj
+    priv controls: [apple.Obj; 8]
+    priv status: apple.Obj
+    priv why: apple.Obj
+    priv allow: apple.Obj
+    priv last: apple.Obj
+    priv login_note: apple.Obj
+}
+
+priv fn colour_secondary(field: apple.Obj) needs { apple.AppKit } { apple.AppKit.set_text_color(field, apple.AppKit.secondary_color(apple.AppKit.color_class())) }
+
+/// `y` counts down from the top of the window, as one reads it.
+priv fn put(view: apple.Obj, child: apple.Obj, x: f64, y: f64, width: f64, height: f64) -> apple.Obj needs { apple.AppKit } {
+    apple.AppKit.set_frame(child, apple.rect(x, HEIGHT - y - height, width, height))
+    apple.AppKit.add_subview(view, child)
+    child
+}
+
+priv fn row_label(view: apple.Obj, text: str, y: f64) needs { apple.Core, apple.AppKit } {
+    let field = apple.AppKit.label(apple.AppKit.text_field_class(), apple.string(text))
+    // NSTextAlignmentRight.
+    apple.AppKit.set_alignment(field, 2)
+    let _ = put(view, field, LEFT, y + 1.0, COLUMN - LEFT - 10.0, 18.0)
+}
+
+priv fn note(view: apple.Obj, x: f64, y: f64, height: f64) -> apple.Obj needs { apple.Core, apple.AppKit } {
+    let field = apple.AppKit.wrapping_label(apple.AppKit.text_field_class(), apple.string(""))
+    apple.AppKit.set_font(field, apple.AppKit.system_font(apple.AppKit.font_class(), 11.0))
+    colour_secondary(field)
+    put(view, field, x, y, WIDTH - x - LEFT, height)
+}
+
+priv fn line(view: apple.Obj, y: f64) needs { apple.AppKit } {
+    let box = apple.AppKit.make(apple.AppKit.box_class())
+    // NSBoxSeparator.
+    apple.AppKit.set_box_type(box, 2)
+    let _ = put(view, box, LEFT, y, WIDTH - 2.0 * LEFT, 1.0)
+}
+
+priv fn check(view: apple.Obj, target: apple.Obj, which: Setting, title: str, y: f64) -> apple.Obj needs { apple.Core, apple.AppKit } {
+    let c = apple.AppKit.checkbox(apple.AppKit.button_class(), apple.string(title), target, apple.Core.selector(c"settingChanged:"))
+    apple.AppKit.set_tag(c, which.tag())
+    put(view, c, COLUMN, y, WIDTH - COLUMN - LEFT, 20.0)
+}
+
+pub fn build_panel(target: apple.Obj, name: str) -> Panel needs { apple.Core, apple.AppKit } {
+    // Titled and closable; NSBackingStoreBuffered.
+    let window = apple.AppKit.window_with(apple.AppKit.alloc(apple.AppKit.window_class()), apple.rect(0.0, 0.0, WIDTH, HEIGHT), 1 | 2, 2, false)
+    apple.AppKit.set_released_when_closed(window, false)
+    apple.AppKit.set_title(window, apple.string(name))
+    let view = apple.AppKit.content_view(window)
+
+    // 64 points, less the clear edge every icon has.
+    let picture = put(view, apple.AppKit.image_view(apple.AppKit.image_view_class(), apple.AppKit.app_icon(apple.application())), LEFT - 6.0, 9.0, 64.0, 64.0)
+    let title = apple.AppKit.label(apple.AppKit.text_field_class(), apple.string(name))
+    apple.AppKit.set_font(title, apple.AppKit.bold_font(apple.AppKit.font_class(), 15.0))
+    let _ = put(view, title, LEFT + 64.0, 20.0, 230.0, 20.0)
+    let on = put(view, apple.AppKit.make(apple.AppKit.switch_class()), WIDTH - LEFT - 42.0, 19.0, 42.0, 24.0)
+    apple.AppKit.set_tag(on, Setting.On.tag())
+    apple.AppKit.set_target(on, target)
+    apple.AppKit.set_action(on, apple.Core.selector(c"settingChanged:"))
+    apple.AppKit.set_spoken_label(on, apple.string("On"))
+    let status = put(view, apple.AppKit.label(apple.AppKit.text_field_class(), apple.string("")), LEFT + 64.0, 44.0, WIDTH - 2.0 * LEFT - 64.0, 18.0)
+    let why = note(view, LEFT, 80.0, 58.0)
+    // NSViewMinYMargin: these stay at the top when the window changes its height.
+    for top in [picture, title, on, status] { apple.AppKit.set_resizing(top, 8) }
+    let allow = apple.AppKit.button(apple.AppKit.button_class(), apple.string("Open System Settings"), target, apple.Core.selector(c"allow:"))
+    apple.AppKit.set_bezel_color(allow, apple.blood_red())
+    let _ = put(view, allow, LEFT - 6.0, 140.0, 180.0, 30.0)
+
+    line(view, 182.0)
+    row_label(view, "Reverse:", 198.0)
+    let mouse = check(view, target, .Mouse, "Mouse wheel", 198.0)
+    let trackpad = check(view, target, .Trackpad, "Trackpad and Magic Mouse", 222.0)
+    row_label(view, "Direction:", 254.0)
+    let vertical = check(view, target, .Vertical, "Up and down", 254.0)
+    let horizontal = check(view, target, .Horizontal, "Left and right", 278.0)
+    row_label(view, "Slow wheel step:", 312.0)
+    let step = apple.AppKit.make(apple.AppKit.popup_class())
+    for n in 0..=scroll.STEP_MAX.to_u64() {
+        apple.AppKit.add_choice(step, apple.string(if n == 0 { "Decided by macOS" } else if n == 1 { "1 line" } else { "$n lines" }))
+    }
+    apple.AppKit.set_tag(step, Setting.Step.tag())
+    apple.AppKit.set_target(step, target)
+    apple.AppKit.set_action(step, apple.Core.selector(c"settingChanged:"))
+    let _ = put(view, step, COLUMN - 3.0, 309.0, 170.0, 26.0)
+
+    line(view, 350.0)
+    let login = check(view, target, .Login, "Start at login", 364.0)
+    let icon = check(view, target, .Icon, "Show in the menu bar", 388.0)
+    let login_note = note(view, COLUMN, 412.0, 16.0)
+    line(view, 436.0)
+    let last = note(view, LEFT, 453.0, 16.0)
+    let quit = apple.AppKit.button(apple.AppKit.button_class(), apple.string("Quit"), apple.application(), apple.Core.selector(c"terminate:"))
+    let _ = put(view, quit, WIDTH - LEFT - 74.0, 445.0, 80.0, 30.0)
+    Panel { window, controls: [on, mouse, trackpad, vertical, horizontal, step, login, icon], status, why, allow, last, login_note }
+}
+
+/// What the top of the window says. `why` is for someone deciding whether to trust the app.
+pub fn explain(s: State) -> (str, str) {
+    if !s.settings.on { return ("Off. Scrolling is as macOS has it.", "") }
+    if !s.guard.wanted { return ("On, with nothing chosen to change.", "") }
+    match s.guard.access {
+        .Granted => (if s.guard.held { "✓ Permission granted. Everything is set." } else { "macOS refused. Trying again." }, "")
+        .Missing => ("Needs your permission.", "To turn the wheel around, the app changes scroll events on their way to other apps. The permission macOS offers for that covers more than the app uses: it listens for scroll events only, never keys, and cannot reach the network.")
+        .Denied => ("Not allowed yet, even if the switch is on.", "macOS allows one exact build, and its entry for this app is switched off or belongs to an older build. In System Settings, select the app and click −. Then click this button again and switch it on.")
+        .SomeApps => ("Allowed for some apps only, which is not enough.", "A wheel event belongs to no app until it arrives, so macOS sends this app none. Remove it from the list in System Settings, add it again, and choose Override System Protections.")
+    }
+}
+
+priv fn last_words(s: State) -> str {
+    let device = s.last ?? return ""
+    match device {
+        .Wheel => if s.settings.mouse { "Last scrolled: mouse wheel, reversed" } else { "Last scrolled: mouse wheel" }
+        .Touch => if s.settings.trackpad { "Last scrolled: trackpad, reversed" } else { "Last scrolled: trackpad, left alone" }
+        .Unknown => "Last scrolled: another program, left alone"
+    }
+}
+
+pub fn Panel.show(p: Panel, s: State) needs { apple.Core, apple.AppKit } {
+    for which in SETTINGS {
+        let control = p.controls[(which.tag() - 1).to_u64()]
+        if which == .Step { apple.AppKit.select(control, s.get(which)) } else { apple.AppKit.set_state(control, s.get(which)) }
+    }
+    let (status, why) = explain(s)
+    apple.AppKit.set_text(p.status, apple.string(status))
+    let colours = apple.AppKit.color_class()
+    apple.AppKit.set_text_color(p.status, if s.guard.held { apple.AppKit.green(colours) } else { apple.AppKit.label_color(colours) })
+    apple.AppKit.set_text(p.why, apple.string(why))
+    apple.AppKit.set_hidden(p.allow, why.is_empty())
+    apple.AppKit.set_content_size(p.window, apple.Size { width: WIDTH, height: if why.is_empty() { HEIGHT - SPARE } else { HEIGHT } })
+    apple.AppKit.set_text(p.last, apple.string(last_words(s)))
+}
+
+pub fn Panel.say_login(p: Panel, text: str) needs { apple.Core, apple.AppKit } { apple.AppKit.set_text(p.login_note, apple.string(text)) }
+
+/// Brings the window and the menu bar item up to date.
+pub fn show_state(app: App) needs { Mac, std.Unsafe } {
+    let s = app.read()
+    if s.panel is .Some(p) { p.show(s) }
+    show_icon(app)
+}
+
+/// Brings the window forward if it is open, without taking the keyboard from anyone.
+pub fn raise_panel(app: App) needs { Mac, std.Unsafe } {
+    if app.read().panel is .Some(p) && apple.AppKit.is_visible(p.window) { apple.AppKit.raise(p.window) }
+}
+
+priv fn show_icon(app: App) needs { Mac, std.Unsafe } {
+    let s = app.read()
+    let bar = apple.AppKit.status_bar(apple.AppKit.status_bar_class())
+    if !s.icon_wanted {
+        if s.icon is .Some(old) {
+            apple.AppKit.remove_status_item(bar, old)
+            apple.Core.release(old)
+            app.write(State { icon: .None, ..s })
+        }
+        return
+    }
+    // NSSquareStatusItemLength.
+    let item = s.icon ?? apple.Core.retain(apple.AppKit.status_item(bar, 0.0 - 2.0))
+    app.write(State { icon: .Some(item), ..s })
+    let button = apple.AppKit.status_button(item) ?? return
+    let name = apple.string(apple.app_name())
+    if apple.AppKit.symbol(apple.AppKit.image_class(), apple.string("computermouse.fill"), name) is .Some(image) { apple.AppKit.set_image(button, image) }
+    apple.AppKit.set_dimmed(button, !s.guard.held)
+    apple.AppKit.set_menu(item, icon_menu(s))
+}
+
+priv fn add(menu: apple.Obj, title: str, action: std.ffi.CStr, key: str, target: apple.Obj) -> apple.Obj needs { apple.Core, apple.AppKit } {
+    let item = apple.AppKit.add_action(menu, apple.string(title), apple.Core.selector(action), apple.string(key))
+    apple.AppKit.set_target(item, target)
+    item
+}
+
+/// The menu under the menu bar item.
+pub fn icon_menu(s: State) -> apple.Obj needs { apple.Core, apple.AppKit } {
+    let menu = apple.AppKit.autorelease(apple.AppKit.make(apple.AppKit.menu_class()))
+    let on = add(menu, "Reverse Scrolling", c"settingChanged:", "", s.delegate)
+    apple.AppKit.set_tag(on, Setting.On.tag())
+    apple.AppKit.set_state(on, s.get(.On))
+    if !explain(s).1.is_empty() { let _ = add(menu, "Needs Permission…", c"openSettings:", "", s.delegate) }
+    apple.AppKit.add_item(menu, apple.AppKit.separator(apple.AppKit.menu_item_class()))
+    let _ = add(menu, "Settings…", c"openSettings:", ",", s.delegate)
+    let _ = add(menu, "Quit", c"terminate:", "q", apple.application())
+    menu
+}
+
+/// Never seen, as the app has no menu bar of its own; it makes Command-W and Command-Q work.
+pub fn main_menu(name: str) -> apple.Obj needs { apple.Core, apple.AppKit } {
+    let bar = apple.AppKit.make(apple.AppKit.menu_class())
+    let holder = apple.AppKit.make(apple.AppKit.menu_item_class())
+    apple.AppKit.add_item(bar, holder)
+    let menu = apple.AppKit.make(apple.AppKit.menu_class())
+    let _ = apple.AppKit.add_action(menu, apple.string("Close"), apple.Core.selector(c"performClose:"), apple.string("w"))
+    let _ = apple.AppKit.add_action(menu, apple.string("Quit $name"), apple.Core.selector(c"terminate:"), apple.string("q"))
+    apple.AppKit.set_submenu(holder, menu)
+    bar
+}

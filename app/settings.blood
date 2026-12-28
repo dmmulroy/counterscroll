@@ -1,0 +1,104 @@
+/// The settings, kept by macOS in the app's own preferences, and starting at login.
+namespace app
+
+/// One row per setting: its name in the preferences is also its place in the window.
+@derive(Copy, Eq)
+pub enum Setting { On, Mouse, Trackpad, Vertical, Horizontal, Step, Login, Icon }
+
+pub const SETTINGS: [Setting; 8] = [.On, .Mouse, .Trackpad, .Vertical, .Horizontal, .Step, .Login, .Icon]
+
+pub fn Setting.key(s: Setting) -> str {
+    match s {
+        .On => "on"
+        .Mouse => "reverseMouse"
+        .Trackpad => "reverseTrackpad"
+        .Vertical => "vertical"
+        .Horizontal => "horizontal"
+        .Step => "wheelStep"
+        .Login => "startAtLogin"
+        .Icon => "showIcon"
+    }
+}
+
+pub fn Setting.tag(s: Setting) -> i64 {
+    match s { .On => 1, .Mouse => 2, .Trackpad => 3, .Vertical => 4, .Horizontal => 5, .Step => 6, .Login => 7, .Icon => 8 }
+}
+
+pub fn setting_with(tag: i64) -> Option<Setting> {
+    for s in SETTINGS { if s.tag() == tag { return .Some(s) } }
+    .None
+}
+
+priv fn number(yes: bool) -> i64 { if yes { 1 } else { 0 } }
+
+pub fn State.get(s: State, which: Setting) -> i64 {
+    match which {
+        .On => number(s.settings.on)
+        .Mouse => number(s.settings.mouse)
+        .Trackpad => number(s.settings.trackpad)
+        .Vertical => number(s.settings.vertical)
+        .Horizontal => number(s.settings.horizontal)
+        .Step => s.settings.step
+        .Login => number(s.login_wanted)
+        .Icon => number(s.icon_wanted)
+    }
+}
+
+/// `value` is what the preferences or a control hold, so anything out of range is brought into it.
+pub fn State.with(s: State, which: Setting, value: i64) -> State {
+    let yes = value != 0
+    let old = s.settings
+    match which {
+        .On => State { settings: scroll.Settings { on: yes, ..old }, ..s }
+        .Mouse => State { settings: scroll.Settings { mouse: yes, ..old }, ..s }
+        .Trackpad => State { settings: scroll.Settings { trackpad: yes, ..old }, ..s }
+        .Vertical => State { settings: scroll.Settings { vertical: yes, ..old }, ..s }
+        .Horizontal => State { settings: scroll.Settings { horizontal: yes, ..old }, ..s }
+        .Step => State { settings: scroll.Settings { step: std.num.clamp(value, 0, scroll.STEP_MAX), ..old }, ..s }
+        .Login => State { login_wanted: yes, ..s }
+        .Icon => State { icon_wanted: yes, ..s }
+    }
+}
+
+pub fn load(state: State) -> State needs { apple.Core, apple.AppKit } {
+    let defaults = apple.AppKit.defaults(apple.AppKit.defaults_class())
+    let s = state
+    let found = false
+    for which in SETTINGS {
+        let key = apple.string(which.key())
+        if apple.AppKit.stored(defaults, key) is .Some(_) {
+            found = true
+            s = s.with(which, apple.AppKit.stored_integer(defaults, key))
+        }
+    }
+    State { first_run: !found, ..s }
+}
+
+pub fn save(state: State) needs { apple.Core, apple.AppKit } {
+    if !state.saves { return }
+    let defaults = apple.AppKit.defaults(apple.AppKit.defaults_class())
+    for which in SETTINGS { apple.AppKit.store_integer(defaults, state.get(which), apple.string(which.key())) }
+}
+
+/// `SMAppServiceStatus`.
+priv const LOGIN_ENABLED: i64 = 1
+priv const LOGIN_NEEDS_APPROVAL: i64 = 2
+
+/// Only an installed copy may register itself, or a build in some folder would start at each login.
+pub fn is_installed(path: str) -> bool { path.starts_with("/Applications/") || (path.starts_with("/Users/") && path.contains("/Applications/")) }
+
+/// Makes macOS agree with the setting. Answers what the owner should know, or nothing.
+pub fn apply_login(wanted: bool) -> str needs { apple.Core, apple.AppKit } {
+    if !is_installed(apple.app_path()) { return if wanted { "Starts at login once the app is in Applications." } else { "" } }
+    let item = apple.AppKit.login_item(apple.AppKit.service_class())
+    let status = apple.AppKit.service_status(item)
+    let registered = status == LOGIN_ENABLED || status == LOGIN_NEEDS_APPROVAL
+    let slot = apple.ErrorSlot.empty()
+    if wanted && !registered {
+        let _ = apple.AppKit.register(item, mut slot)
+    } else if !wanted && registered {
+        let _ = apple.AppKit.unregister(item, mut slot)
+    }
+    if wanted && apple.AppKit.service_status(item) == LOGIN_NEEDS_APPROVAL { return "Allow it in System Settings > General > Login Items." }
+    match slot.id() { .Some(e) => apple.AppKit.utf8(apple.AppKit.describe(e)) ?? "", .None => "" }
+}

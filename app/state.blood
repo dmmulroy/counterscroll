@@ -1,0 +1,72 @@
+/// Everything the app remembers while it runs, in one record at a fixed address.
+///
+/// The main thread owns it. The tap's callback runs there too, so nothing needs a lock; the permission
+/// check on another thread answers in a `Question`, which it alone writes while `asking` is true.
+namespace app
+
+pub bundle Mac = { apple.Core, apple.AppKit, apple.Taps, apple.Events, Callbacks }
+
+@derive(Copy)
+pub struct State {
+    pub settings: scroll.Settings = scroll.Settings {}
+    pub guard: scroll.Guard = scroll.Guard {}
+    pub tap: Option<apple.Tap> = .None
+    /// Whether an answer about the permission is on its way, and when the last was asked for.
+    pub asking: bool = false
+    pub asked_ns: u64 = 0
+    /// macOS switched the tap off, and it goes on again once the permission is confirmed.
+    pub switched_off: bool = false
+    /// The device that scrolled last, for the settings window. Never written down.
+    pub last: Option<scroll.Device> = .None
+    /// The address of the `Question` other threads answer.
+    pub question: u64 = 0
+    pub delegate: apple.Obj
+    pub timer: Option<apple.Obj> = .None
+    pub timer_s: f64 = 0.0
+    pub icon: Option<apple.Obj> = .None
+    pub icon_wanted: bool = false
+    pub login_wanted: bool = true
+    pub first_run: bool = false
+    /// False in checks, which must leave no preferences behind.
+    pub saves: bool = true
+    pub panel: Option<Panel> = .None
+}
+
+/// May the app change events? The answer is 0 for never asked, 1 for some apps only, 2 for yes, 3 for denied.
+@derive(Copy)
+@repr(C) pub struct Question { pub app: u64, pub answer: u64 }
+
+pub fn question_at(address: u64) -> std.ffi.MutPtr<Question> needs { std.Unsafe } { std.ffi.MutPtr.from_raw<Question>(address) }
+
+/// The address of the `State`; the tap, the delegate and other queues carry it as a word.
+@derive(Copy)
+pub struct App { priv at: std.ffi.MutPtr<State> }
+
+pub fn App.new(state: State) -> App needs { apple.Core, std.Unsafe } {
+    let at = std.ffi.MutPtr.from_raw<State>(apple.Core.allocate(1, std.mem.size_of<State>()))
+    let question = apple.Core.allocate(1, std.mem.size_of<Question>())
+    question_at(question).write(Question { app: at.raw(), answer: 0 })
+    at.write(State { question, ..state })
+    App { at }
+}
+pub fn App.address(a: App) -> u64 { a.at.raw() }
+pub fn App.at(address: u64) -> App needs { std.Unsafe } { App { at: std.ffi.MutPtr.from_raw<State>(address) } }
+@inline
+pub fn App.read(a: App) -> State needs { std.Unsafe } { a.at.read() }
+@inline
+pub fn App.write(a: App, s: State) needs { std.Unsafe } { a.at.write(s) }
+pub fn app_of(delegate: apple.Obj) -> App needs { apple.Core, std.Unsafe } { App.at(apple.owner_of(delegate)) }
+
+/// The functions below that macOS calls.
+pub shareable extern service Callbacks {
+    @c_symbol("app_scrolled") fn scrolled() -> std.ffi.CFn<fn(u64, u32, Option<apple.Event>, u64) -> Option<apple.Event>>;
+    @c_symbol("app_request_access") fn request_access() -> std.ffi.CFn<fn(std.ffi.MutPtr<u8>) -> ()>;
+    @c_symbol("app_ask_access") fn ask_access() -> std.ffi.CFn<fn(std.ffi.MutPtr<u8>) -> ()>;
+    @c_symbol("app_access_known") fn access_known() -> std.ffi.CFn<fn(std.ffi.MutPtr<u8>) -> ()>;
+    @c_symbol("app_launched") fn launched() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj) -> ()>;
+    @c_symbol("app_reopened") fn reopened() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj, bool) -> bool>;
+    @c_symbol("app_setting_changed") fn setting_changed() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj) -> ()>;
+    @c_symbol("app_open_settings") fn open_settings() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj) -> ()>;
+    @c_symbol("app_allow") fn allow() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, apple.Obj) -> ()>;
+    @c_symbol("app_ticked") fn ticked() -> std.ffi.CFn<fn(apple.Obj, apple.Sel, Option<apple.Obj>) -> ()>;
+}

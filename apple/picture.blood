@@ -1,0 +1,76 @@
+/// Drawing a view into a PNG without showing it, and reading an event as AppKit apps do. For checks only.
+namespace apple
+
+pub extern service Pictures {
+    @objc("bounds") priv fn bounds(view: Obj) -> Rect;
+    @objc("bitmapImageRepForCachingDisplayInRect:") priv fn bitmap_for(view: Obj, move r: Rect) -> Option<Obj>;
+    @objc("cacheDisplayInRect:toBitmapImageRep:") priv fn draw(view: Obj, move r: Rect, into: Obj);
+    @objc("representationUsingType:properties:") priv fn encode(bitmap: Obj, kind: u64, properties: Obj) -> Option<Obj>;
+    @objc("dictionary") priv fn empty_dictionary(cls: Obj) -> Obj;
+    @objc("writeToFile:atomically:") priv fn write(data: Obj, path: Obj, atomically: bool) -> bool;
+    @objc_class("NSAppearance") priv fn appearance_class() -> Obj;
+    @objc("appearanceNamed:") priv fn appearance(cls: Obj, name: Obj) -> Option<Obj>;
+    @objc("setAppearance:") priv fn set_appearance(o: Obj, appearance: Option<Obj>);
+    @objc("windowBackgroundColor") priv fn window_colour(cls: Obj) -> Obj;
+    @objc("setFillColor:") priv fn set_fill(box: Obj, colour: Obj);
+    @objc("setBorderWidth:") priv fn set_border_width(box: Obj, width: f64);
+    @objc("superview") priv fn parent(view: Obj) -> Option<Obj>;
+
+    /// Clicks a control as code, without the pointer.
+    @objc("performClick:") fn click(control: Obj, sender: Option<Obj>);
+    @objc("viewWithTag:") fn with_tag(view: Obj, tag: i64) -> Option<Obj>;
+    @objc("numberOfItems") fn menu_length(menu: Obj) -> i64;
+
+    @objc("setApplicationIconImage:") priv fn set_icon(app: Obj, image: Obj);
+    @objc("initWithContentsOfFile:") priv fn image_from(image: Obj, path: Obj) -> Option<Obj>;
+    @objc("controlAccentColor") priv fn accent(cls: Obj) -> Obj;
+    @objc_class("NSColorSpace") priv fn color_space_class() -> Obj;
+    @objc("sRGBColorSpace") priv fn srgb_space(cls: Obj) -> Obj;
+    @objc("colorUsingColorSpace:") priv fn converted(color: Obj, space: Obj) -> Option<Obj>;
+    @objc("redComponent") priv fn red(color: Obj) -> f64;
+    @objc("blueComponent") priv fn blue(color: Obj) -> f64;
+
+    @objc_class("NSEvent") priv fn event_class() -> Obj;
+    @objc("eventWithCGEvent:") priv fn as_event(cls: Obj, event: Event) -> Option<Obj>;
+    @objc("scrollingDeltaY") priv fn scroll_y(event: Obj) -> f64;
+    @objc("deltaY") priv fn delta_y(event: Obj) -> f64;
+
+    @objc("runUntilDate:") priv fn run_until(run_loop: Obj, date: Obj);
+    @objc_class("NSRunLoop") priv fn run_loop_class() -> Obj;
+    @objc("mainRunLoop") priv fn main_run_loop(cls: Obj) -> Obj;
+    @objc_class("NSDate") priv fn date_class() -> Obj;
+    @objc("dateWithTimeIntervalSinceNow:") priv fn date_in(cls: Obj, seconds: f64) -> Obj;
+}
+
+/// Saves the whole of `window`, title bar included, in one of the two looks.
+pub fn picture(window: Obj, dark: bool, path: str) -> bool needs { Pictures, AppKit, Core } {
+    let name = string(if dark { "NSAppearanceNameDarkAqua" } else { "NSAppearanceNameAqua" })
+    Pictures.set_appearance(window, Pictures.appearance(Pictures.appearance_class(), name))
+    let content = AppKit.content_view(window)
+    let view = Pictures.parent(content) ?? content
+    let area = Pictures.bounds(view)
+    let bitmap = Pictures.bitmap_for(view, area) ?? return false
+    Pictures.draw(view, area, bitmap)
+    // NSBitmapImageFileTypePNG.
+    let png = Pictures.encode(bitmap, 4, Pictures.empty_dictionary(AppKit.dictionary_class())) ?? return false
+    Pictures.write(png, string(path), true)
+}
+
+/// `scrollingDeltaY` and `deltaY`, as an app that receives the event reads them.
+pub fn as_apps_see(event: Event) -> Option<(f64, f64)> needs { Pictures } {
+    let e = Pictures.as_event(Pictures.event_class(), event) ?? return .None
+    .Some((Pictures.scroll_y(e), Pictures.delta_y(e)))
+}
+
+pub fn run_for(seconds: f64) needs { Pictures } {
+    Pictures.run_until(Pictures.main_run_loop(Pictures.run_loop_class()), Pictures.date_in(Pictures.date_class(), seconds))
+}
+
+pub fn set_app_icon(path: str) needs { Pictures, AppKit, Core } {
+    if Pictures.image_from(AppKit.alloc(AppKit.image_class()), string(path)) is .Some(image) { Pictures.set_icon(application(), image) }
+}
+
+pub fn accent_is_red() -> bool needs { Pictures, AppKit } {
+    let c = Pictures.converted(Pictures.accent(AppKit.color_class()), Pictures.srgb_space(Pictures.color_space_class())) ?? return false
+    Pictures.red(c) > 0.7 && Pictures.blue(c) < 0.5
+}

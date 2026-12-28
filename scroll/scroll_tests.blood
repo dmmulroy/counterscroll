@@ -1,0 +1,108 @@
+namespace scroll
+
+priv const EDGES: [i64; 9] = [std.i64.MIN, std.i64.MIN + 1, 0 - 3, 0 - 1, 0, 1, 2, 65536, std.i64.MAX]
+priv const BOTH: [bool; 2] = [false, true]
+
+priv fn wheel(line: i64) -> Event { Event { y: Delta { line, fixed: line * 6553, point: line * 4 } } }
+priv fn touch(point: i64) -> Event { Event { continuous: true, phase: 2, y: Delta { point, fixed: point * 6553 } } }
+
+test "defaults reverse the wheel, vertically, and nothing else" {
+    let s = Settings {}
+    assert decide(wheel(5), s).y == Edit.Set(Delta { line: 0 - 5, fixed: 0 - 32765, point: 0 - 20 })
+    assert decide(touch(5), s) == Change {}
+    assert decide(Event { continuous: true, momentum: 2, y: Delta { point: 9 } }, s) == Change {}
+    assert decide(Event { x: Delta { line: 4, fixed: 4, point: 4 } }, s) == Change {}
+}
+
+test "one slow notch becomes the step, and faster ones keep their size" {
+    let s = Settings {}
+    assert decide(wheel(1), s).y == Edit.Lines(0 - 3)
+    assert decide(wheel(0 - 1), s).y == Edit.Lines(3)
+    assert decide(wheel(1), Settings { mouse: false }).y == Edit.Lines(3)
+    assert decide(wheel(1), Settings { vertical: false }).y == Edit.Lines(3)
+    assert decide(wheel(1), Settings { step: 0 }).y == Edit.Set(Delta { line: 0 - 1, fixed: 0 - 6553, point: 0 - 4 })
+    assert decide(wheel(1), Settings { step: std.i64.MAX }).y == Edit.Lines(0 - STEP_MAX)
+    assert decide(wheel(2), s).y == Edit.Set(Delta { line: 0 - 2, fixed: 0 - 13106, point: 0 - 8 })
+}
+
+test "events from programs are left alone" {
+    assert device_of(Event { source_pid: 501, ..wheel(1) }) == .Unknown
+    assert device_of(Event { continuous: true }) == .Unknown
+    assert decide(Event { source_pid: 501, ..wheel(1) }, Settings { trackpad: true }) == Change {}
+}
+
+/// Checks one event against every setting, by rules written apart from the code.
+priv fn holds(e: Event, s: Settings) -> bool {
+    let c = decide(e, s)
+    let device = device_of(e)
+    let reverse = s.on && ((device == .Wheel && s.mouse) || (device == .Touch && s.trackpad))
+    let stepped = s.on && device == .Wheel && s.step > 0 && (e.y.line == 1 || e.y.line == 0 - 1)
+    let y_ok = match c.y {
+        .Keep => !stepped && (!(reverse && s.vertical) || e.y == Delta {})
+        .Set(d) => !stepped && reverse && s.vertical && d == e.y.reversed()
+        .Lines(n) => stepped && n != 0 && ((n > 0) == (e.y.line > 0)) != (reverse && s.vertical)
+    }
+    let x_ok = match c.x {
+        .Keep => !(reverse && s.horizontal) || e.x == Delta {}
+        .Set(d) => reverse && s.horizontal && d == e.x.reversed()
+        .Lines(_) => false
+    }
+    y_ok && x_ok && (s.does_something() || c == Change {})
+}
+
+test "every setting, device and edge value obeys the rules" {
+    let wrong: u64 = 0
+    let seen: u64 = 0
+    for on in BOTH { for mouse in BOTH { for trackpad in BOTH { for vertical in BOTH { for horizontal in BOTH {
+        for step in [0i64, 3] {
+            let s = Settings { on, mouse, trackpad, vertical, horizontal, step }
+            for continuous in BOTH { for phase in [0i64, 2] { for momentum in [0i64, 2] { for source_pid in [0i64, 7] {
+                for a in EDGES { for b in EDGES {
+                    let e = Event { continuous, phase, momentum, source_pid, y: Delta { line: a, fixed: b, point: a }, x: Delta { line: b, fixed: a, point: b } }
+                    seen += 1
+                    if !holds(e, s) { wrong += 1 }
+                } }
+            } } } }
+        }
+    } } } } }
+    assert seen == 82944
+    assert wrong == 0
+}
+
+@derive(Copy)
+priv struct GuardModel {}
+
+impl verify.Model<Guard, News> for GuardModel {
+    fn init(m: Self, mut out: Vec<Guard>) { out.push(Guard {}) }
+    fn actions(m: Self, s: Guard, mut out: Vec<News>) {
+        for a in [Access.Missing, Access.Denied, Access.SomeApps, Access.Granted] { out.push(News.Access(a)) }
+        for w in BOTH { out.push(News.Wanted(w)) }
+        out.push(.SwitchedOff)
+        out.push(.Refused)
+    }
+    fn step(m: Self, s: Guard, a: News) -> Option<Guard> { .Some(s.hear(a).0) }
+    fn check(m: Self, s: Guard, mut broken: Vec<verify.FailureId>) {
+        if s.held && s.access != .Granted { broken.push(broke("a tap without permission")) }
+        if s.held && !s.wanted { broken.push(broke("a tap nobody wants")) }
+        if s.wanted && s.access == .Granted && !s.held { broken.push(broke("permission, and no tap")) }
+    }
+}
+
+priv fn broke(move what: str) -> verify.FailureId { verify.FailureId.invariant("guard", verify.FailureKind.Custom(what)) }
+
+test "in every state the guard can reach, the tap is held exactly when it is wanted and allowed" {
+    let space = verify.spec<GuardModel, Guard, News>(GuardModel {}).explore(.{ name: "guard" })
+    // Four kinds of access, wanted or not; `held` follows from them.
+    assert space.states_len() == 8
+}
+
+test "a tap macOS switched off is switched on again, or let go if the permission went" {
+    let held = Guard { access: .Granted, wanted: true, held: true }
+    assert held.hear(.SwitchedOff).1 == .SwitchOn
+    let (after, order) = held.hear(.Access(.Missing))
+    assert order == .LetGo
+    assert after.hear(.SwitchedOff).1 == .Nothing
+    assert held.hear(.Access(.SomeApps)).1 == .LetGo
+    assert held.hear(.Access(.Denied)).1 == .LetGo
+    assert after.hear(.Access(.Granted)).1 == .Hold
+}

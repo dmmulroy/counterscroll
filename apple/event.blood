@@ -1,0 +1,34 @@
+/// Scroll events, from `CGEvent.h` and `CGEventTypes.h`.
+namespace apple
+
+@derive(Copy)
+@repr(transparent) pub struct Event { priv raw: u64 }
+
+/// `CGEventField`s of a scroll event. Axis 1 is vertical, axis 2 horizontal.
+pub const LINE_Y: u32 = 11
+pub const LINE_X: u32 = 12
+pub const FIXED_Y: u32 = 93
+pub const FIXED_X: u32 = 94
+pub const POINT_Y: u32 = 96
+pub const POINT_X: u32 = 97
+pub const CONTINUOUS: u32 = 88
+pub const PHASE: u32 = 99
+pub const MOMENTUM: u32 = 123
+pub const SOURCE_PID: u32 = 41
+pub const ACCELERATED_X: u32 = 175
+pub const ACCELERATED_Y: u32 = 176
+pub const RAW_X: u32 = 177
+pub const RAW_Y: u32 = 178
+
+/// `CGScrollEventUnit`.
+pub const UNIT_PIXEL: u32 = 0
+pub const UNIT_LINE: u32 = 1
+
+pub shareable extern service Events {
+    fn integer(event: Event, field: u32) -> i64 = "CGEventGetIntegerValueField";
+    fn set_integer(event: Event, field: u32, value: i64) = "CGEventSetIntegerValueField";
+    fn double(event: Event, field: u32) -> f64 = "CGEventGetDoubleValueField";
+    fn set_double(event: Event, field: u32, value: f64) = "CGEventSetDoubleValueField";
+    fn scroll(source: Option<Event>, units: u32, wheels: u32, vertical: i32, horizontal: i32, third: i32) -> Option<Event> = "CGEventCreateScrollWheelEvent2";
+    fn release(event: Event) = "CFRelease";
+}

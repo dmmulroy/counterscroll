@@ -1,0 +1,13 @@
+/// `app`: the menu bar app. No network, no files of its own, no keyboard events.
+Package {
+    name: "app"
+    entry: "app.main"
+    caps: []
+    deps: [
+        Dep { name: "scroll", source: .Path { path: "../scroll" } }
+        Dep { name: "apple", source: .Path { path: "../apple" }, allow_ffi: true }
+    ]
+    ffi: Ffi {
+        symbols: ["app_scrolled", "app_ask_access", "app_request_access", "app_access_known", "app_launched", "app_reopened", "app_setting_changed", "app_open_settings", "app_allow", "app_ticked"]
+    }
+}

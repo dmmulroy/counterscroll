@@ -1,0 +1,7 @@
+/// `icon`: draws the app's icon. A build tool, not shipped.
+Package {
+    name: "icon"
+    entry: "icon.main"
+    caps: [.Fs, .Env, .Stdio]
+    deps: [Dep { name: "image", source: .Blood }]
+}
