@@ -30,7 +30,8 @@ scripts/build-app.sh
 
 ## Rules
 
-- **A rebuild that changes anything voids the permission.** macOS ties it to the build's hash. The switch in System Settings
+- **An ad hoc rebuild that changes anything voids the permission.** macOS ties it to the build's hash, or with `SIGN_ID` set
+  to the Developer ID certificate, to the team and bundle identifier. The switch in System Settings
   stays on for the old build, and the new one is refused. Before `scripts/build-app.sh`, tell the owner that the entry
   must be removed with − and allowed again, even if no tap was ever held: an entry may exist all the same.
 - Never hold a tap without the permission: nothing on the Mac would scroll. Every change goes through `Guard.hear`.
@@ -48,5 +49,8 @@ scripts/build-app.sh
 
 Run the `Release` workflow from `main` with a version: `gh workflow run release.yml -f version=0.2.0`. It tests, sets the
 version in `scripts/name.sh`, tags, builds, makes a GitHub release and opens a pull request in `dmmulroy/homebrew-tap`,
-which a person merges. It needs the secret `TAP_GITHUB_TOKEN`. CI installs Blood with `scripts/install-blood.sh`; change the
+which a person merges. It needs the secret `TAP_GITHUB_TOKEN`.
+Releases are signed with a Developer ID and notarized (`scripts/import-certificate.sh`, `scripts/notarize.sh`), with the secrets
+`CERTIFICATE_P12` (base64), `CERTIFICATE_PASSWORD`, `NOTARY_KEY` (the .p8 file's text), `NOTARY_KEY_ID` and `NOTARY_ISSUER`. The
+certificate expires on 2028-01-27; released apps go on working, new ones need a new certificate. CI installs Blood with `scripts/install-blood.sh`; change the
 version and hash there together.

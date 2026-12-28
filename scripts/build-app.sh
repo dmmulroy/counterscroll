@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds and signs out/NAME.app.
-#   SIGN_ID="Apple Development: ..."  sign with a certificate instead of ad hoc
-#   SANDBOX=0                         leave out the App Sandbox, to find out whether it is to blame
+#   SIGN_ID="Developer ID Application: ..."  sign with a certificate, by name or hash, instead of ad hoc
+#   SANDBOX=0                                leave out the App Sandbox, to find out whether it is to blame
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/name.sh
@@ -40,7 +40,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint -s "$app/Contents/Info.plist"
 if [ "${SANDBOX:-1}" = 1 ]; then set -- --entitlements app/sandbox.entitlements; else set --; fi
-codesign -s "${SIGN_ID:--}" -f --options runtime "$@" "$app"
+# Notarization wants the time from Apple's server, which an ad hoc signature cannot carry.
+[ "${SIGN_ID:--}" = - ] || set -- "$@" --timestamp
+scripts/limit.sh 120 codesign -s "${SIGN_ID:--}" -f --options runtime "$@" "$app"
 codesign --verify --deep --strict "$app"
 echo "built $app"
 codesign -d -r- "$app" 2>&1 | grep designated

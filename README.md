@@ -21,14 +21,13 @@ Applications.
 
 **First start**
 
-1. The app has no Apple certificate, so macOS stops it the first time. Click **Done** in that dialog, not **Move to
-   Trash**, which deletes the app. Then go to System Settings > Privacy & Security and click **Open Anyway**.
+1. Open the app. It is signed with an Apple Developer ID and notarized, so macOS asks once whether to open it.
 2. In the app's window, click **Open System Settings** and switch Counterscroll on. On macOS 27.3 or later, click **+**,
    pick the app and choose **Override System Protections**.
 3. The window says "Permission granted. Everything is set." Leave natural scrolling on in System Settings.
 
-**After an update** macOS sees a different app and refuses it, even though its switch still looks on. Select it in
-that list, click **−**, and do step 2 again. A paid certificate would avoid this.
+**After an update** the permission stays. Only an update from 0.1.1 or older, which had no Apple certificate, needs it
+again, even though the switch still looks on: select the app in that list, click **−**, and do step 2 again.
 
 ## What it does
 
