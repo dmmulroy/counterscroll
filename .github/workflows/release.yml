@@ -136,15 +136,22 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
+      HAS_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN != '' }}
 
     steps:
+      - name: Look for the tap's token
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::warning::No TAP_GITHUB_TOKEN secret, so no pull request in homebrew-tap"
+
       - name: Download artifact
+        if: env.HAS_TOKEN == 'true'
         uses: actions/download-artifact@v4
         with:
           name: release
           path: release
 
       - name: Checkout homebrew-tap
+        if: env.HAS_TOKEN == 'true'
         uses: actions/checkout@v4
         with:
           repository: dmmulroy/homebrew-tap
@@ -152,11 +159,13 @@ jobs:
           path: homebrew-tap
 
       - name: Update cask
+        if: env.HAS_TOKEN == 'true'
         run: |
           sha=$(cut -d' ' -f1 release/checksums-sha256.txt)
           sed -i "s|^  version \".*\"|  version \"$VERSION\"|; s|^  sha256 \".*\"|  sha256 \"$sha\"|" homebrew-tap/Casks/counterscroll.rb
 
       - name: Create PR
+        if: env.HAS_TOKEN == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.TAP_GITHUB_TOKEN }}
