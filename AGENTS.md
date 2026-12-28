@@ -52,5 +52,6 @@ version in `scripts/name.sh`, tags, builds, makes a GitHub release and opens a p
 which a person merges. It needs the secret `TAP_GITHUB_TOKEN`.
 Releases are signed with a Developer ID and notarized (`scripts/import-certificate.sh`, `scripts/notarize.sh`), with the secrets
 `CERTIFICATE_P12` (base64), `CERTIFICATE_PASSWORD`, `NOTARY_KEY` (the .p8 file's text), `NOTARY_KEY_ID` and `NOTARY_ISSUER`. The
-certificate expires on 2028-01-27; released apps go on working, new ones need a new certificate. CI installs Blood with `scripts/install-blood.sh`; change the
+certificate expires on 2028-01-27; released apps go on working, new ones need a new certificate. The originals are in 1Password,
+`op://iac-local/counterscroll-signing`. CI installs Blood with `scripts/install-blood.sh`; change the
 version and hash there together.
