@@ -3,4 +3,4 @@
 # permission to give.
 NAME="Counterscroll"
 BUNDLE_ID="dev.mulroy.counterscroll"
-VERSION="0.2.0"
+VERSION="0.2.1"
