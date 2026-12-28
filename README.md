@@ -21,8 +21,8 @@ Applications.
 
 **First start**
 
-1. The app has no Apple certificate, so macOS stops it the first time. Go to System Settings > Privacy & Security
-   and click **Open Anyway**.
+1. The app has no Apple certificate, so macOS stops it the first time. Click **Done** in that dialog, not **Move to
+   Trash**, which deletes the app. Then go to System Settings > Privacy & Security and click **Open Anyway**.
 2. In the app's window, click **Open System Settings** and switch Counterscroll on. On macOS 27.3 or later, click **+**,
    pick the app and choose **Override System Protections**.
 3. The window says "Permission granted. Everything is set." Leave natural scrolling on in System Settings.
