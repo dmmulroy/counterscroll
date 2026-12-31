@@ -69,8 +69,7 @@ pub fn on_scroll(proxy: u64, kind: u32, event: Option<apple.Event>, info: u64) -
             let s = app.read()
             if kind == apple.SCROLL_WHEEL && event is .Some(e) {
                 let device = change(e, s.settings)
-                s.last = .Some(device)
-                app.write(s)
+                if s.last != .Some(device) { app.write(State { last: .Some(device), ..s }) }
                 if apple.now_ns() - s.asked_ns > RECHECK_NS { ask(app) }
             } else if kind == apple.TAP_SLOW || kind == apple.TAP_STOPPED_BY_USER {
                 // Off, scrolling is macOS's own. It goes on again when the permission is confirmed.
