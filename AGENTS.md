@@ -18,7 +18,9 @@ Everything above Apple's frameworks is Blood: no C, Objective-C or Swift, no thi
 - `scroll/` decides: an event and the settings in, new deltas out (`decide.blood`); when to hold the tap
   (`guard.blood`). No I/O. Tested over every setting and edge value, and the guard over every state.
 - `apple/` binds the frameworks. After changing a binding run `scripts/symbols.sh`, which lists the symbols in the manifest.
-- `app/` is the program. `state.blood` is its one record, owned by the main thread; `tap.blood` has the callback.
+- `app/` is the app, all but its entry point. `state.blood` is its one record, owned by the main thread; `tap.blood` has the callback.
+- `start/` is the program that ships: a `main` that calls `app.run`. Blood lets no `main` open `std.Unsafe` in a package
+  others depend on, and `check` depends on `app`.
 - `check/` measures the callback and draws the window to `out/pictures`; `icon/` draws the icon: by rule when large, by hand (`HAND`) at 64 pixels and less. Neither ships.
 - The name and bundle identifier live in `scripts/name.sh`.
 

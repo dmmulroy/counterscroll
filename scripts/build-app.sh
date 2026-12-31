@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 PATH="$HOME/.blood/bin:$PATH"
 mkdir -p out
 scripts/limit.sh 300 blood pkg fetch
-scripts/limit.sh 300 blood build app.main -o out/app-program
+scripts/limit.sh 300 blood build start.main -o out/app-program
 scripts/limit.sh 300 blood build icon.main -o out/icon-program
 
 app="out/$NAME.app"

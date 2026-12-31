@@ -1,0 +1,7 @@
+/// The entry point of the app.
+namespace start
+
+pub fn main() -> u8 {
+    provide { std.Unsafe } { provide { app.Mac } { app.run() } }
+    0
+}

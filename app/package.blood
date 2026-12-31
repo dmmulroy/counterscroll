@@ -1,7 +1,6 @@
 /// `app`: the menu bar app. No network, no files of its own, no keyboard events.
 Package {
     name: "app"
-    entry: "app.main"
     caps: []
     deps: [
         Dep { name: "scroll", source: .Path { path: "../scroll" } }

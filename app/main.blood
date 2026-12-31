@@ -22,22 +22,18 @@ pub fn new_app() -> App needs { Mac, std.Unsafe } {
     app
 }
 
-pub fn main() -> u8 {
-    provide { std.Unsafe } {
-        provide { Mac } {
-            let pool = apple.Core.pool_push()
-            apple.use_red_accent()
-            let app = new_app()
-            app.write(load(app.read()))
-            // NSApplicationActivationPolicyAccessory: no Dock icon.
-            let _ = apple.AppKit.set_activation_policy(apple.application(), 1)
-            apple.AppKit.set_delegate(apple.application(), app.read().delegate)
-            apple.AppKit.set_main_menu(apple.application(), main_menu(apple.app_name()))
-            apple.Core.pool_pop(pool)
-            apple.AppKit.run(apple.application())
-        }
-    }
-    0
+/// Runs the app until it quits. `start.main` calls it.
+pub fn run() needs { Mac, std.Unsafe } {
+    let pool = apple.Core.pool_push()
+    apple.use_red_accent()
+    let app = new_app()
+    app.write(load(app.read()))
+    // NSApplicationActivationPolicyAccessory: no Dock icon.
+    let _ = apple.AppKit.set_activation_policy(apple.application(), 1)
+    apple.AppKit.set_delegate(apple.application(), app.read().delegate)
+    apple.AppKit.set_main_menu(apple.application(), main_menu(apple.app_name()))
+    apple.Core.pool_pop(pool)
+    apple.AppKit.run(apple.application())
 }
 
 @c_fn("app_launched")

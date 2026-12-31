@@ -1,0 +1,9 @@
+/// `start`: the program that ships, only the entry point. It is apart from `app` because `check` uses `app` too, and
+/// Blood does not let the `main` of a package that others in the workspace depend on open `std.Unsafe`.
+Package {
+    name: "start"
+    entry: "start.main"
+    caps: []
+    deps: [Dep { name: "app", source: .Path { path: "../app" }, allow_ffi: true }]
+    ffi: Ffi {}
+}

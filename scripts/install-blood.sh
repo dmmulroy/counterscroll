@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs the Blood release this project is built with into ~/.blood, checked against a fixed hash. For CI.
 set -eu
-version=0.0.25
-sha256=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
+version=0.0.28
+sha256=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1
 dir="$HOME/.blood/toolchains/v$version"
 [ ! -e "$HOME/.blood/bin/blood" ] || { "$HOME/.blood/bin/blood" --version; exit 0; }
 tmp=$(mktemp -d)

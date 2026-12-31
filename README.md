@@ -61,7 +61,7 @@ when idle.
 
 ## Build from source
 
-You need Apple's Command Line Tools and Blood 0.0.25.
+You need Apple's Command Line Tools and Blood 0.0.28.
 
 ```sh
 git clone https://github.com/dmmulroy/counterscroll
